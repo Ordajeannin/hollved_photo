@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_PIXELS, RETINA, planExport, seededRandom, validateComposition } from '../src/galaxy/render/photography.mjs';
+import { MAX_PIXELS, RETINA, PRINT_90_60, PRINT_LIMITS, planExport, printFrame, seededRandom, validateComposition } from '../src/galaxy/render/photography.mjs';
 const limits = { maxWidth: 16384, maxHeight: 16384, maxPixels: MAX_PIXELS };
 test('Retina contains the complete 16:9 frame and centers black margins', () => {
   const p = planExport(RETINA.width, RETINA.height, 1920, 1080, limits);
@@ -49,4 +49,21 @@ test('photo settings preserve independent catalogue gains and reject invalid sav
   assert.throws(() => validateComposition(s));
   s.rendering.photoLook.catalogueBrightness = [];
   assert.throws(() => validateComposition(s));
+});
+
+test('print framing crops the larger axis and preserves the original mode for other sizes', () => {
+  const { width, height } = PRINT_90_60;
+  for (const [viewWidth, viewHeight] of [[1200, 600], [600, 900]]) {
+    const frame = printFrame(viewWidth, viewHeight);
+    const plan = planExport(width, height, viewWidth, viewHeight, PRINT_LIMITS, true);
+    assert.equal(plan.renderWidth, width);
+    assert.equal(plan.renderHeight, height);
+    assert.equal(plan.x, 0);
+    assert.equal(plan.y, 0);
+    assert.ok(Math.abs(frame.width * plan.scale - width) < 1e-8);
+    assert.ok(Math.abs(frame.height * plan.scale - height) < 1e-8);
+    assert.ok(Math.abs(plan.cropX - viewWidth / frame.width) < 1e-8);
+    assert.ok(Math.abs(plan.cropY - viewHeight / frame.height) < 1e-8);
+  }
+  assert.deepEqual(planExport(800, 600, 1200, 600, limits, true), planExport(800, 600, 1200, 600, limits));
 });

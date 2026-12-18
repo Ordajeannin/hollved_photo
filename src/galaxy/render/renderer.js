@@ -40,6 +40,7 @@ function sceneRenderer(container) {
   var engine, catalogue, mobileControl, satelliteControl, spaceshipControl, baseControl;
   var photoLook = DEFAULT_PHOTO_LOOK;
   var showOriginal = false;
+  var printFraming = false;
   var cameraAnim = null; // active camera animation, or null
   var cmbSphere = null;
   var cmbVisible = true;
@@ -121,6 +122,7 @@ function sceneRenderer(container) {
     exportPNG: function(options) { requireReady(); return engine.exportPNG(options); },
     exportLimits: function() { requireReady(); return engine.exportLimits(); },
     setPhotoLook: setPhotoLook,
+    setPrintFraming: setPrintFraming,
     saveComposition: saveComposition,
     restoreComposition: restoreComposition,
     fitWindow: function() { requireReady(); engine.setCompositionViewport(null); }
@@ -139,6 +141,11 @@ function sceneRenderer(container) {
     if (catalogue && catalogue.setPhotoLook(activeLook)) engine.markDirty();
   }
 
+  function setPrintFraming(enabled) {
+    printFraming = enabled;
+    if (engine) engine.setPrintFraming(enabled);
+  }
+
   function saveComposition() {
     requireReady();
     updateQuery();
@@ -149,7 +156,7 @@ function sceneRenderer(container) {
       graph: sceneStore.getGraphName(), dataUrl: config.dataUrl,
       savedAt: new Date().toISOString(),
       viewport: engine.getViewport(),
-      rendering: { exposure: engine.getExposure(), power: engine.getPower(), photoLook: photoLook },
+      rendering: { exposure: engine.getExposure(), power: engine.getPower(), photoLook: photoLook, printFraming: printFraming },
       catalogue: tracerRanges.map(function(t) { return { id: t.id, color: t.color, count: t.count }; }),
       config: configSnapshot,
       camera: { position: engine.camera().position.toArray(),
@@ -178,8 +185,9 @@ function sceneRenderer(container) {
     cam.fov = state.camera.fov;
     cam.updateProjectionMatrix();
     setPhotoLook(state.rendering.photoLook ?? DEFAULT_PHOTO_LOOK);
+    setPrintFraming(state.rendering.printFraming ?? false);
     engine.markDirty();
-    return photoLook;
+    return { look: photoLook, printFraming: printFraming };
   }
 
   function beforeRender() {
@@ -507,6 +515,7 @@ function sceneRenderer(container) {
 
     if (!engine) {
       engine = createEngine(container);
+      engine.setPrintFraming(printFraming);
       engine.setPhotoLook(showOriginal ? DEFAULT_PHOTO_LOOK : photoLook);
       labelScene = engine.postScene();
       catalogue = createCatalogue(engine.scene(), engine.photoPointScale, engine.pointProjectionY, engine.photoPointRaster);

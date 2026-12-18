@@ -12,7 +12,7 @@
  * markDirty() was called, and the loop stops when nothing is in motion.
  */
 import * as THREE from 'three';
-import { RETINA, MAX_PIXELS, PRINT_LIMITS, PRINT_90_60, DEFAULT_PHOTO_LOOK, fitsDirect, planExport } from './photography.mjs';
+import { RETINA, MAX_PIXELS, PRINT_LIMITS, DEFAULT_PHOTO_LOOK, fitsDirect, isPrintSize, planExport, printFrame } from './photography.mjs';
 import { encodePrintPNG } from './printPNG.mjs';
 
 var CAMERA_FOV  = 70; // vertical field of view (degrees), human central vision is about 60
@@ -34,6 +34,7 @@ export default function createEngine(container) {
   var exporting = false;
   var destroyed = false;
   var compositionViewport = null;
+  var printFraming = false;
   var beforeRenderCallbacks = [];
   var afterToneMapCallbacks = [];
   var frameCallbacks  = [];
@@ -54,6 +55,12 @@ export default function createEngine(container) {
   renderer.setClearColor(0x000000, 1);
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.appendChild(renderer.domElement);
+
+  var printGuide = document.createElement('div');
+  printGuide.className = 'photo-print-guide';
+  printGuide.setAttribute('aria-hidden', 'true');
+  printGuide.hidden = true;
+  container.appendChild(printGuide);
 
   var hdrTarget = createHdrTarget();
   var tmMesh    = createToneMappingMesh();
@@ -93,6 +100,14 @@ export default function createEngine(container) {
     setCompositionViewport: function(viewport) {
       compositionViewport = viewport ? viewport.slice() : null;
       onResize();
+    },
+    setPrintFraming: function(enabled) {
+      printFraming = enabled;
+      printGuide.hidden = !enabled;
+      if (enabled) {
+        var size = renderer.getSize(new THREE.Vector2());
+        updatePrintGuide(size.x, size.y);
+      }
     },
     exportPNG:    exportPNG,
     exportLimits: exportLimits,
@@ -196,12 +211,15 @@ export default function createEngine(container) {
     if (exporting) throw new Error('Un export est déjà en cours.');
     var size = renderer.getSize(new THREE.Vector2());
     var reference = compositionViewport || [size.x, size.y];
-    var plan = planExport(options.width, options.height, reference[0], reference[1], PRINT_LIMITS);
+    var plan = planExport(options.width, options.height, reference[0], reference[1], PRINT_LIMITS, printFraming);
     if (renderer.getContext().isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
     var limits = exportLimits();
     exporting = true;
     try {
-      if (fitsDirect(plan.width, plan.height, limits)) return await exportDirect(plan, size);
+      // The print path applies the crop projection even if future devices can
+      // render the entire preset in one pass.
+      if (!(printFraming && isPrintSize(plan.width, plan.height)) && fitsDirect(plan.width, plan.height, limits))
+        return await exportDirect(plan, size);
       return await exportTiled(plan, limits, options);
     } finally {
       exporting = false;
@@ -281,7 +299,7 @@ export default function createEngine(container) {
       if (gl.isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
     }
 
-    const printDensity = plan.width === PRINT_90_60.width && plan.height === PRINT_90_60.height
+    const printDensity = isPrintSize(plan.width, plan.height)
       ? Math.round(300 / 0.0254) : undefined;
     return encodePrintPNG(plan.width, plan.height, async write => {
       for (let top = 0; top < plan.height; top += bandHeight) {
@@ -304,10 +322,11 @@ export default function createEngine(container) {
               const paddedWidth = right - left;
               const paddedHeight = lower - upper;
               resizeForExport(gl, paddedWidth, paddedHeight);
-              // Crop in clip space. The full camera and its aspect stay untouched.
-              projection.set(plan.renderWidth / paddedWidth, 0, 0,
+              // Apply the centered print crop, then the tile crop in clip space.
+              // Label layout still sees the full camera, as it does in the guide.
+              projection.set(plan.cropX * plan.renderWidth / paddedWidth, 0, 0,
                 (plan.renderWidth - 2 * left - paddedWidth) / paddedWidth,
-                0, plan.renderHeight / paddedHeight, 0,
+                0, plan.cropY * plan.renderHeight / paddedHeight, 0,
                 (2 * upper + paddedHeight - plan.renderHeight) / paddedHeight,
                 0, 0, 1, 0, 0, 0, 0, 1);
               view.projectionMatrix.multiplyMatrices(projection, camera.projectionMatrix);
@@ -343,6 +362,14 @@ export default function createEngine(container) {
     }, printDensity);
   }
 
+  function updatePrintGuide(w, h) {
+    if (!printFraming || !w || !h) return;
+    var [viewWidth, viewHeight] = compositionViewport || [w, h];
+    var frame = printFrame(viewWidth, viewHeight);
+    printGuide.style.width = (frame.width * w / viewWidth) + 'px';
+    printGuide.style.height = (frame.height * h / viewHeight) + 'px';
+  }
+
   function onResize() {
     var w = container.clientWidth, h = container.clientHeight;
     var logicalW = w, logicalH = h;
@@ -360,6 +387,7 @@ export default function createEngine(container) {
     renderer.domElement.style.left = '50%'; renderer.domElement.style.top = '50%';
     renderer.domElement.style.transform = 'translate(-50%, -50%)';
     hdrTarget.setSize(w, h);
+    updatePrintGuide(w, h);
     for (var i = 0; i < resizeCallbacks.length; ++i) resizeCallbacks[i](logicalH, logicalW);
     markDirty();
   }
@@ -369,6 +397,7 @@ export default function createEngine(container) {
     window.removeEventListener('resize', onResize, false);
     cancelAnimationFrame(rafId);
     container.removeChild(renderer.domElement);
+    printGuide.remove();
     hdrTarget.dispose();
     tmMesh.material.dispose();
     tmMesh.geometry.dispose();

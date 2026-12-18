@@ -277,3 +277,94 @@ for (const { width, height, preset } of [
     expect(errors).toEqual([]);
   });
 }
+
+// Decode a row at a time: the two high-resolution PNGs together would use
+// more than half a gigabyte if inflated into full RGB buffers.
+async function* printRows(pngBytes, width) {
+  const { Readable } = require('node:stream');
+  const { createInflate } = require('node:zlib');
+  const payloads = [];
+  for (let offset = 8; offset < pngBytes.length;) {
+    const length = pngBytes.readUInt32BE(offset);
+    if (pngBytes.toString('ascii', offset + 4, offset + 8) === 'IDAT') {
+      payloads.push(pngBytes.subarray(offset + 8, offset + 8 + length));
+    }
+    offset += 12 + length;
+  }
+  const row = Buffer.allocUnsafe(width * 3 + 1);
+  let filled = 0;
+  for await (const chunk of Readable.from(payloads).pipe(createInflate())) {
+    for (let offset = 0; offset < chunk.length;) {
+      const take = Math.min(row.length - filled, chunk.length - offset);
+      chunk.copy(row, filled, offset, offset + take);
+      filled += take;
+      offset += take;
+      if (filled === row.length) {
+        expect(row[0]).toBe(0);
+        yield row.subarray(1);
+        filled = 0;
+      }
+    }
+  }
+  expect(filled).toBe(0);
+}
+
+test('print guide matches the PNG crop and follows restored framing on resize', async ({page}) => {
+  await page.setViewportSize({width:1200,height:600});
+  const errors = await fixture(page);
+  const toggle = page.getByRole('button', { name: 'Cadrer pour le tirage 90 × 60 cm' });
+  const guide = page.locator('.photo-print-guide');
+  const fullWidth = 14174, printWidth = 10630, height = 7087;
+  const widthInput = page.getByLabel('Largeur (px)');
+  const heightInput = page.getByLabel('Hauteur (px)');
+  await widthInput.fill(String(fullWidth));
+  await heightInput.fill(String(height));
+  const uncropped = await png(page);
+  await expect(guide).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(widthInput).toHaveValue(String(printWidth));
+  await expect(heightInput).toHaveValue(String(height));
+  const bounds = await guide.boundingBox();
+  expect(bounds.height).toBeCloseTo(600, 1);
+  expect(bounds.width / bounds.height).toBeCloseTo(printWidth / height, 4);
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(600, 1);
+  expect(await guide.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none');
+  const cropped = await png(page);
+  expect(cropped.readUInt32BE(16)).toBe(printWidth);
+  expect(cropped.readUInt32BE(20)).toBe(height);
+
+  const left = (fullWidth - printWidth) / 2 * 3;
+  const print = printRows(cropped, printWidth);
+  const black = Buffer.alloc(printWidth * 3);
+  let changed = 0, illuminatedRows = 0, rows = 0;
+  for await (const row of printRows(uncropped, fullWidth)) {
+    const expected = row.subarray(left, left + printWidth * 3);
+    const next = await print.next();
+    expect(next.done).toBe(false);
+    if (!expected.equals(black)) illuminatedRows++;
+    if (!expected.equals(next.value)) {
+      for (let i = 0; i < expected.length; ++i) if (expected[i] !== next.value[i]) changed++;
+    }
+    rows++;
+  }
+  expect((await print.next()).done).toBe(true);
+  expect(rows).toBe(height);
+  expect(illuminatedRows).toBeGreaterThan(100);
+  console.log('Crop vs full frame', { changed });
+  expect(changed).toBeLessThan(1500);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Sauvegarder la composition', exact: true }).click();
+  const state = await fs.readFile(await (await download).path());
+  expect(JSON.parse(state).rendering.printFraming).toBe(true);
+  await page.getByRole('button', { name: /Mac Retina/ }).click();
+  await expect(guide).toBeHidden();
+  await page.locator('input[type=file]').setInputFiles({ name: 'composition.json', mimeType: 'application/json', buffer: state });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(widthInput).toHaveValue(String(printWidth));
+  await page.setViewportSize({width:600,height:780});
+  await expect.poll(async () => (await guide.boundingBox()).height).toBeCloseTo(300, 1);
+  expect((await guide.boundingBox()).width).toBeCloseTo(450, 0);
+  expect(errors).toEqual([]);
+});

@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import appEvents from './service/appEvents.js';
 import colorToCSS from './utils/tracerColor.js';
 import { RETINA, PRINT_90_60, DEFAULT_PHOTO_LOOK, PHOTO_LOOK_LIMITS,
-  CATALOGUE_BRIGHTNESS, catalogueBrightness, downloadBlob } from './render/photography.mjs';
+  CATALOGUE_BRIGHTNESS, catalogueBrightness, downloadBlob, isPrintSize } from './render/photography.mjs';
 
 export default function Photography({ rendererRef }) {
   const [open, setOpen] = useState(false);
   const [width, setWidth] = useState(RETINA.width);
   const [height, setHeight] = useState(RETINA.height);
+  const [printFraming, setPrintFraming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [look, setLook] = useState(DEFAULT_PHOTO_LOOK);
@@ -43,6 +44,21 @@ export default function Photography({ rendererRef }) {
     preview(nextLook, false);
   }
 
+  function setPrintPreview(enabled) {
+    setPrintFraming(enabled);
+    rendererRef.current?.setPrintFraming(enabled);
+    if (enabled) {
+      setWidth(PRINT_90_60.width);
+      setHeight(PRINT_90_60.height);
+    }
+  }
+
+  function selectExportSize(nextWidth, nextHeight) {
+    setWidth(nextWidth);
+    setHeight(nextHeight);
+    if (printFraming && !isPrintSize(Number(nextWidth), Number(nextHeight))) setPrintPreview(false);
+  }
+
   function renderSlider(name, label, value, { min, max }, onChange) {
     const id = `${sliderId}-${name}`;
     return <label key={name} className='photo-slider' htmlFor={id}>
@@ -75,13 +91,17 @@ export default function Photography({ rendererRef }) {
         </div>
         <p className='photo-note'>100 % correspond au rendu d’origine. Le PNG reprend la version affichée.</p>
       </fieldset>
-      <button disabled={busy} onClick={() => { setWidth(RETINA.width); setHeight(RETINA.height); }}>Mac Retina — 3456 × 2234</button>
-      <button disabled={busy} onClick={() => { setWidth(PRINT_90_60.width); setHeight(PRINT_90_60.height); }}>Tirage 90 × 60 cm à 300 ppp</button>
+      <button disabled={busy} onClick={() => selectExportSize(RETINA.width, RETINA.height)}>Mac Retina — 3456 × 2234</button>
+      <button disabled={busy} onClick={() => selectExportSize(PRINT_90_60.width, PRINT_90_60.height)}>Tirage 90 × 60 cm à 300 ppp</button>
+      <button type='button' className='photo-frame-toggle' disabled={busy} aria-pressed={printFraming}
+        onClick={() => setPrintPreview(!printFraming)}>Cadrer pour le tirage 90 × 60 cm</button>
       <div className='photo-dimensions'>
-        <label>Largeur (px)<input type='number' min='1' step='1' value={width} disabled={busy} onChange={e => setWidth(e.target.value)} /></label>
-        <label>Hauteur (px)<input type='number' min='1' step='1' value={height} disabled={busy} onChange={e => setHeight(e.target.value)} /></label>
+        <label>Largeur (px)<input type='number' min='1' step='1' value={width} disabled={busy} onChange={e => selectExportSize(e.target.value, height)} /></label>
+        <label>Hauteur (px)<input type='number' min='1' step='1' value={height} disabled={busy} onChange={e => selectExportSize(width, e.target.value)} /></label>
       </div>
-      <p className='photo-note'>Une composition restaurée garde son format d’origine. Un autre format ajoute des marges noires pour conserver toute la composition. Les repères astronomiques activés restent visibles.</p>
+      <p className='photo-note'>{printFraming
+        ? 'Le PNG reprend la zone à l’intérieur du cadre. Déplace la vue pour ajuster le tirage.'
+        : 'Si le format diffère de la vue, des marges noires conservent toute la composition.'}</p>
       <button disabled={busy} onClick={() => run(async r => {
         const controller = new AbortController();
         exportRef.current = controller;
@@ -109,8 +129,13 @@ export default function Photography({ rendererRef }) {
         const file = e.target.files[0]; e.target.value = '';
         if (file) run(async r => {
           if (file.size > 1024 * 1024) throw new Error('Ce fichier de composition est trop volumineux.');
-          const restoredLook = r.restoreComposition(await file.text());
-          setLook(restoredLook);
+          const restored = r.restoreComposition(await file.text());
+          setLook(restored.look);
+          setPrintFraming(restored.printFraming);
+          if (restored.printFraming) {
+            setWidth(PRINT_90_60.width);
+            setHeight(PRINT_90_60.height);
+          }
           setShowOriginal(false);
           setMessage('Composition restaurée.');
         });

@@ -31,8 +31,18 @@ export function fitsDirect(width, height, limits) {
   return width <= limits.maxWidth && height <= limits.maxHeight && width * height <= limits.maxPixels;
 }
 
-// Keep the full authored frame. A different paper/screen ratio adds black margins.
-export function planExport(width, height, viewWidth, viewHeight, limits) {
+export function isPrintSize(width, height) {
+  return width === PRINT_90_60.width && height === PRINT_90_60.height;
+}
+
+// Largest centered rectangle of the exact preset ratio inside the authored view.
+export function printFrame(viewWidth, viewHeight) {
+  const scale = Math.min(viewWidth / PRINT_90_60.width, viewHeight / PRINT_90_60.height);
+  return { width: PRINT_90_60.width * scale, height: PRINT_90_60.height * scale };
+}
+
+// The full view fits by default. An explicit print frame crops to the guide.
+export function planExport(width, height, viewWidth, viewHeight, limits, printFraming = false) {
   for (const n of [width, height, viewWidth, viewHeight]) {
     if (!Number.isSafeInteger(n) || n <= 0) throw new Error('Dimensions entières positives requises.');
   }
@@ -40,11 +50,14 @@ export function planExport(width, height, viewWidth, viewHeight, limits) {
     throw new Error(`Export trop grand : limite ${limits.maxWidth} × ${limits.maxHeight}, ` +
       `${Math.floor(limits.maxPixels / 1e6)} mégapixels.`);
   }
-  const scale = Math.min(width / viewWidth, height / viewHeight);
-  const renderWidth = Math.max(1, Math.round(viewWidth * scale));
-  const renderHeight = Math.max(1, Math.round(viewHeight * scale));
+  const crop = printFraming && isPrintSize(width, height) ? printFrame(viewWidth, viewHeight) : null;
+  const scale = crop ? height / crop.height : Math.min(width / viewWidth, height / viewHeight);
+  const renderWidth = crop ? width : Math.max(1, Math.round(viewWidth * scale));
+  const renderHeight = crop ? height : Math.max(1, Math.round(viewHeight * scale));
   return { width, height, renderWidth, renderHeight, scale,
     x: Math.floor((width - renderWidth) / 2), y: Math.floor((height - renderHeight) / 2),
+    cropX: crop ? viewWidth / crop.width : 1,
+    cropY: crop ? viewHeight / crop.height : 1,
     estimatedWorkingBytes: width * height * 8 + renderWidth * renderHeight * 12 };
 }
 
@@ -73,6 +86,7 @@ export function validateComposition(input) {
       !array(s.viewport, 2) || !s.viewport.every(n => Number.isSafeInteger(n) && n > 0) ||
       s.sampling !== 'seeded-v1') fail();
   if (Math.abs(Math.hypot(...s.camera.quaternion) - 1) > 1e-6) fail();
+  if (s.rendering?.printFraming !== undefined && typeof s.rendering.printFraming !== 'boolean') fail();
   if (s.rendering?.photoLook !== undefined && !isPhotoLook(s.rendering.photoLook)) fail();
   const c = s.config;
   if (!c || !['satellite', 'spaceship'].includes(c.mode) ||

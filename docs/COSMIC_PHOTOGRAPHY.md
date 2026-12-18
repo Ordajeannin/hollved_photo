@@ -23,7 +23,7 @@ Dans **Rendu**, les curseurs changent l’aperçu en direct. **Luminosité des f
 
 L’interface n’apparaît jamais dans le PNG. Les éléments astronomiques activés, dont le radar et les noms, font partie de la scène et sont conservés. Désactiver Radar pour une photographie sans repères.
 
-Le format d’origine est conservé intégralement. Un format de sortie différent ajoute des marges noires centrées. Une composition restaurée garde aussi son cadrage lorsque la fenêtre change de dimensions. **Adapter au format de la fenêtre** permet de composer de nouveau dans le format courant.
+Par défaut, le format d’origine est conservé intégralement. **Cadrer pour le tirage 90 × 60 cm** sélectionne le préréglage et assombrit la zone hors cadre dans la vue. La navigation reste disponible et le PNG est recadré à l’intérieur du cadre. Ce choix est enregistré dans les compositions. Un format de sortie différent ajoute des marges noires centrées. Une composition restaurée garde aussi son cadrage lorsque la fenêtre change de dimensions. **Adapter au format de la fenêtre** permet de composer de nouveau dans le format courant.
 
 ## Ce qui est implémenté
 
