@@ -8,7 +8,6 @@ var webpack = require('webpack');
 var WebpackDevServer = require('webpack-dev-server');
 var compiler = webpack(devConfig);
 
-// WebpackDevServer v5: options first, compiler second
 var server = new WebpackDevServer({
   port: port,
   host: '127.0.0.1',
@@ -21,7 +20,8 @@ var server = new WebpackDevServer({
 server.start().then(function() {
   console.log('Dev Server listening at http://127.0.0.1:' + port);
 }).catch(function(err) {
-  console.log(err);
+  console.error(err);
+  process.exitCode = 1;
 });
 
 function ensureBuildExists() {

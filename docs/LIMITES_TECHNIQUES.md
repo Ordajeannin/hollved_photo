@@ -31,6 +31,4 @@ Le JSON conserve les paramètres, la palette et les comptages, pas les binaires 
 
 ## Dépendances héritées
 
-Le contrôle `npm audit` sur l’installation verrouillée a signalé 6 dépendances concernées : 3 modérées, 2 élevées et 1 critique. Les chaînes concernent `react-router`/`react-router-dom` et `webpack-dev-server`/`sockjs`/`uuid`/`websocket-driver`. Les correctifs proposés automatiquement impliquent des changements de version majeure. Aucune mise à jour forcée n’a été appliquée dans cette première étape.
-
-Le serveur de développement écoute désormais uniquement sur 127.0.0.1, avec contrôle du nom d’hôte. Cela réduit son exposition sans constituer une correction des dépendances. Les mises à niveau et leurs tests restent à faire avant un déploiement public de développement. Le build statique n’embarque pas le serveur de développement, mais garde ses propres dépendances d’exécution.
+Les six alertes héritées ont été corrigées par les mises à jour de React Router DOM (7.18.8) et Webpack Dev Server (6.4.1). `npm audit` ne signale plus d’alerte sur les dépendances verrouillées. Le nouveau serveur de développement demande Node.js 22.15 ou plus récent et écoute uniquement sur 127.0.0.1.

@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "mkdir -p ./build/assets && cp ./src/index.html ./build/ && cp ./assets/desi_low.png ./build/assets/ && mkdir -p ./build/licenses && cp ./LICENSE ./src/styles/fonts/LICENSE.URW ./src/styles/fonts/COPYING.URW ./build/licenses/ && webpack --config webpack.production.config.js",
-    "start": "PORT=8082 node dev-server.js",
+    "start": "node dev-server.js",
     "test:browser": "playwright test",
     "test:production": "npm run build && HOLLVED_STATIC=1 playwright test"
   },
@@ -39,16 +39,19 @@
     "style-loader": "^3.3.4",
     "webpack": "^5.112.2",
     "webpack-cli": "^4.10.0",
-    "webpack-dev-server": "^5.2.3"
+    "webpack-dev-server": "^6.4.1"
   },
   "dependencies": {
     "ngraph.events": "^1.4.0",
     "qs": "^6.17.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.23.0",
+    "react-router-dom": "^7.18.8",
     "three": "^0.187.0",
     "troika-three-text": "^0.53.1",
     "webgl-enabled": "^1.0.3"
+  },
+  "engines": {
+    "node": ">=22.15.0"
   }
 }

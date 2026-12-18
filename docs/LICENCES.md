@@ -4,7 +4,7 @@
 
 Le [code de Hollved](https://github.com/hsimonfroy/hollved/blob/main/LICENSE) est sous MIT, © 2025 Hugo Simon. La notice reste dans `LICENSE`. Cette licence autorise les modifications et redistributions du code avec conservation de la notice ; elle ne remplace pas les conditions des ressources externes.
 
-Licences déclarées dans les paquets installés : Three.js 0.187.0, React/React DOM 18.3.1, React Router DOM 6.30.6, Troika Three Text 0.53.1 et webgl-enabled 1.0.3 : MIT ; ngraph.events 1.4.0 et qs 6.17.2 : BSD-3-Clause. Les notices regroupées par Webpack sont livrées avec le bundle.
+Licences déclarées dans les paquets installés : Three.js 0.187.0, React/React DOM 18.3.1, React Router DOM 7.18.8, Troika Three Text 0.53.1 et webgl-enabled 1.0.3 : MIT ; ngraph.events 1.4.0 et qs 6.17.2 : BSD-3-Clause. Les notices regroupées par Webpack sont livrées avec le bundle.
 
 ## Police fournie par le projet
 

@@ -12,4 +12,4 @@ http.createServer(async (req, res) => {
     res.setHeader('Content-Type', mime[path.extname(filename)] || 'application/octet-stream');
     res.end(data);
   } catch { res.writeHead(404); res.end(); }
-}).listen(8082, '127.0.0.1');
+}).listen(Number(process.env.PORT) || 8082, '127.0.0.1');
