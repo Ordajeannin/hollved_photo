@@ -873,3 +873,24 @@ a.media {
     }
   }
 }
+
+.photography {
+  position: fixed; bottom: 18px; right: 18px; z-index: 20;
+  color: #e5e5ee; font: 13px/1.5 system-ui, sans-serif;
+  button { color: inherit; background: #18212f; border: 1px solid #536078;
+    border-radius: 6px; padding: 8px 11px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #8ee8dc; outline-offset: 2px; }
+  .photo-panel { width: min(340px, calc(100vw - 60px)); max-height: 65vh;
+    overflow: auto; margin-top: 8px; padding: 16px; background: #0c111bef;
+    border: 1px solid #536078; border-radius: 10px; }
+  p { margin: 0 0 12px; }
+  .photo-note { color: #aab4c9; font-size: 12px; }
+  .photo-dimensions { display: flex; gap: 12px; margin: 12px 0;
+    label { flex: 1; min-width: 0; }
+    input { box-sizing: border-box; display: block; width: 100%; padding: 7px;
+      color: #fff; background: #111827; border: 1px solid #536078; border-radius: 5px; }
+  }
+  .photo-actions { display: grid; gap: 8px; margin: 12px 0; }
+  [role=status] { margin: 0; color: #a1e5d8; }
+}

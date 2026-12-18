@@ -53,6 +53,14 @@ function appConfig() {
   var hashUpdate;
 
   var api = {
+    snapshot: function() { return structuredClone(hashConfig); },
+    restoreSnapshot: function(config) {
+      hashConfig = structuredClone(config);
+      updateHash();
+      api.fire('camera');
+      api.fire('tracersChanged');
+      api.fire('epochChanged');
+    },
     getCameraPosition:  getCameraPosition,
     getUpAxis:          getUpAxis,
     getAzAlt:           getAzAlt,

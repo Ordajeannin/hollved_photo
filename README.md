@@ -59,3 +59,8 @@ This work makes use of public data from multiple types and sources:
 * Stars from [AT-HYG](https://www.astronexus.com/projects/at-hyg) and constellation lines from [Stellarium](https://stellarium.org/).
 
 
+
+
+## Cosmic Photography (fork)
+
+PNG Retina/custom export and versioned composition files: see [the photography guide](docs/COSMIC_PHOTOGRAPHY.md), [license review](docs/LICENCES.md), and [technical limits](docs/LIMITES_TECHNIQUES.md).

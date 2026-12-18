@@ -7,17 +7,21 @@ import TracerSelector from './tracerSelector.jsx';
 import CameraHUD from './cameraHUD.jsx';
 import LoadingIndicator from './loadingIndicator.jsx';
 import HomeButton from './homeButton.jsx';
+import Photography from './photography.jsx';
 import createNativeRenderer from './render/renderer.js';
 
 var webglEnabled = require('webgl-enabled')();
 
 export default function Scene() {
   var containerRef = useRef(null);
+  var rendererRef = useRef(null);
 
   useEffect(function() {
     if (!webglEnabled) return;
     var nativeRenderer = createNativeRenderer(containerRef.current);
+    rendererRef.current = nativeRenderer;
     return function() {
+      rendererRef.current = null;
       nativeRenderer.destroy();
     };
   }, []);
@@ -44,6 +48,7 @@ export default function Scene() {
           </a>
         </div>
       </div>
+      <Photography rendererRef={rendererRef} />
       <LoadingIndicator />
       <Help />
     </div>

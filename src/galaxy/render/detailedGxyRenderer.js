@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seededRandom } from './photography.mjs';
 import config from '../../config.js';
 import { galaxyFrame } from './coordUtils.js';
 import slice from './slice.js';
@@ -79,8 +80,8 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
   var _visible  = true;
   var _radarVisible = false;
 
-  engine.onResize(function() {
-    viewportHeight = container.clientHeight || 600;
+  engine.onResize(function(h, w) {
+    viewportHeight = h || 600;
     allPoints.forEach(function(pts) {
       pts.material.uniforms.uViewportHeight.value = viewportHeight;
     });
@@ -176,6 +177,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
     var positions = new Float32Array(count * N_SAMPLES * 3);
     var colors    = new Uint8Array(count * N_SAMPLES * 4);
     var pix = 0;
+    var random = seededRandom(gal.id);
 
     for (var j = 0; j < res; j++) {
       for (var i = 0; i < res; i++) {
@@ -190,14 +192,14 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
 
         for (var si = 0; si < N_SAMPLES; si++) {
           // Jitter sample position to break up regular grid effect.
-          var u = (i + Math.random() - 0.5) / (res - 1);
-          var v = (j + Math.random() - 0.5) / (res - 1);
+          var u = (i + random() - 0.5) / (res - 1);
+          var v = (j + random() - 0.5) / (res - 1);
           var du = u - 0.5, dv = v - 0.5;
           var gauss = Math.exp(-SMOOTH_ALPHA * (du * du + dv * dv));
 
           positions[pix * 3]     = (0.5 - v) * 2.0 * half_diam;  // sky north (image top)
           positions[pix * 3 + 1] = (0.5 - u) * 2.0 * half_diam;  // sky east (image left)
-          positions[pix * 3 + 2] = (Math.random() * 2.0 - 1.0) * zScale;
+          positions[pix * 3 + 2] = (random() * 2.0 - 1.0) * zScale;
           colors[pix * 4]     = r;
           colors[pix * 4 + 1] = g;
           colors[pix * 4 + 2] = b;
@@ -215,6 +217,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
     var uSize = PART_SIZE / RES_FACTOR / 1000;
     var mat = new THREE.ShaderMaterial({
       uniforms: slice.withSlice({
+        uPixelScale:     engine.pixelScale,
         uSize:           { value: uSize },
         uViewportHeight: { value: viewportHeight },
         uShrink:         { value: 1.0 },        // set per frame, below
@@ -224,6 +227,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
       vertexShader: [
         slice.GLSL,
         'uniform float uSize;',
+        'uniform float uPixelScale;',
         'uniform float uViewportHeight;',
         'uniform float uShrink;',
         'uniform float uMinPx;',
@@ -247,7 +251,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
         // far-field distance-flux law and must not follow the shrink. -mvPos.z,
         // not the radial length, because that is what the perspective divide does.
         '  vPointSize = uSize * projectionMatrix[1][1] * uViewportHeight * 0.5 / -mvPos.z;',
-        '  gl_PointSize = max(vPointSize * uShrink, uMinPx);',
+        '  gl_PointSize = max(vPointSize * uShrink, uMinPx) * uPixelScale;',
         '  gl_Position  = projectionMatrix * mvPos;',
         '}'
       ].join('\n'),

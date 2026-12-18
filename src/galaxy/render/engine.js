@@ -12,6 +12,7 @@
  * markDirty() was called, and the loop stops when nothing is in motion.
  */
 import * as THREE from 'three';
+import { RETINA, MAX_PIXELS, planExport } from './photography.mjs';
 
 var CAMERA_FOV  = 70; // vertical field of view (degrees), human central vision is about 60
 // Safe because NOTHING drawn with this camera uses depth: the HDR target has no
@@ -24,6 +25,8 @@ var EXPOSURE = 500.0;
 var POWER    = 0.4;
 
 export default function createEngine(container) {
+  var pixelScale = { value: 1 };
+  var compositionViewport = null;
   var beforeRenderCallbacks = [];
   var afterToneMapCallbacks = [];
   var frameCallbacks  = [];
@@ -66,6 +69,15 @@ export default function createEngine(container) {
     getExposure:  function() { return EXPOSURE; },
     getPower:     function() { return POWER; },
     markDirty:    markDirty,
+    pixelScale:   pixelScale,
+    getViewport: function() { return compositionViewport ? compositionViewport.slice() :
+      [container.clientWidth, container.clientHeight]; },
+    setCompositionViewport: function(viewport) {
+      compositionViewport = viewport ? viewport.slice() : null;
+      onResize();
+    },
+    exportPNG:    exportPNG,
+    exportLimits: exportLimits,
     destroy:      destroy,
 
     /**
@@ -111,15 +123,7 @@ export default function createEngine(container) {
     if (moved || needsRender) {
       lastCamPos.copy(camera.position);
       lastCamQuat.copy(camera.quaternion);
-      for (i = 0; i < beforeRenderCallbacks.length; ++i) beforeRenderCallbacks[i](camera);
-      renderer.setRenderTarget(hdrTarget);
-      renderer.clear();
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.clear();
-      renderer.render(tmScene, tmCamera);
-      for (i = 0; i < afterToneMapCallbacks.length; ++i) afterToneMapCallbacks[i](renderer, camera);
-      renderer.render(postScene, camera);
+      drawFrame();
       needsRender = false;
     }
 
@@ -134,13 +138,97 @@ export default function createEngine(container) {
     }
   }
 
+  function drawFrame(checkTarget) {
+    var i;
+    for (i = 0; i < beforeRenderCallbacks.length; ++i) beforeRenderCallbacks[i](camera);
+    renderer.setRenderTarget(hdrTarget);
+    renderer.clear();
+    if (checkTarget) {
+      var gl = renderer.getContext();
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+        throw new Error('Mémoire graphique insuffisante pour cet export.');
+    }
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.clear();
+    renderer.render(tmScene, tmCamera);
+    for (i = 0; i < afterToneMapCallbacks.length; ++i) afterToneMapCallbacks[i](renderer, camera);
+    renderer.render(postScene, camera);
+  }
+
+  function exportLimits() {
+    var gl = renderer.getContext();
+    var viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    var side = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    return { maxWidth: Math.min(side, viewport[0]), maxHeight: Math.min(side, viewport[1]),
+      maxPixels: MAX_PIXELS, pointSizeRange: Array.from(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)),
+      hdr: hdrTarget.texture.type === THREE.HalfFloatType };
+  }
+
+  async function exportPNG(options = RETINA) {
+    var gl = renderer.getContext();
+    if (gl.isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
+    var size = renderer.getSize(new THREE.Vector2());
+    var reference = compositionViewport || [size.x, size.y];
+    var oldScale = pixelScale.value;
+    var plan = planExport(options.width, options.height, reference[0], reference[1], exportLimits());
+    var output = document.createElement('canvas');
+    output.width = plan.width; output.height = plan.height;
+    var ctx = output.getContext('2d');
+    if (!ctx) throw new Error('Impossible de créer le canevas PNG.');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, plan.width, plan.height);
+    var target = renderer.getRenderTarget();
+    try {
+      // All passes use the live camera and the same logical viewport. Only point
+      // raster sizes scale: their subpixel flux and visibility thresholds stay put.
+      pixelScale.value = plan.scale;
+      renderer.setSize(plan.renderWidth, plan.renderHeight, false);
+      hdrTarget.setSize(plan.renderWidth, plan.renderHeight);
+      if (gl.drawingBufferWidth !== plan.renderWidth || gl.drawingBufferHeight !== plan.renderHeight)
+        throw new Error('Cette résolution dépasse la capacité du navigateur.');
+      drawFrame(true);
+      if (gl.isContextLost()) throw new Error('Mémoire graphique épuisée pendant le rendu.');
+      // Copy immediately after drawing, before WebGL may discard its back buffer.
+      // The DOM interface never enters this canvas. No preserveDrawingBuffer needed.
+      ctx.drawImage(renderer.domElement, plan.x, plan.y);
+    } finally {
+      pixelScale.value = oldScale;
+      renderer.setSize(size.x, size.y, false);
+      hdrTarget.setSize(size.x, size.y);
+      renderer.setRenderTarget(target);
+      lastFrameTime = 0;
+      markDirty();
+    }
+    try {
+      return await new Promise(function(resolve, reject) {
+        output.toBlob(function(blob) {
+          if (blob) resolve(blob);
+          else reject(new Error('Encodage PNG impossible. Essayez une résolution plus petite.'));
+        }, 'image/png');
+      });
+    } finally {
+      output.width = output.height = 0;
+    }
+  }
+
   function onResize() {
     var w = container.clientWidth, h = container.clientHeight;
-    camera.aspect = w / h;
+    var logicalW = w, logicalH = h;
+    if (compositionViewport) {
+      logicalW = compositionViewport[0]; logicalH = compositionViewport[1];
+      var scale = Math.min(w / logicalW, h / logicalH);
+      w = Math.max(1, Math.round(logicalW * scale));
+      h = Math.max(1, Math.round(logicalH * scale));
+      pixelScale.value = scale;
+    } else pixelScale.value = 1;
+    camera.aspect = logicalW / logicalH;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.left = '50%'; renderer.domElement.style.top = '50%';
+    renderer.domElement.style.transform = 'translate(-50%, -50%)';
     hdrTarget.setSize(w, h);
-    for (var i = 0; i < resizeCallbacks.length; ++i) resizeCallbacks[i](h);
+    for (var i = 0; i < resizeCallbacks.length; ++i) resizeCallbacks[i](logicalH, logicalW);
     markDirty();
   }
 

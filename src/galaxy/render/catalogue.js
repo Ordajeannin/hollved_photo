@@ -15,6 +15,7 @@ var VERTEX_SHADER = [
   slice.GLSL,
   'uniform vec4 uColor;',
   'uniform float uSize;',
+  'uniform float uPixelScale;',
   'uniform float uViewportHeight;',
   // The point's alpha, already dimmed for its sub-pixel size: the one value the
   // fragment shader needs. A single varying keeps the per-vertex output small,
@@ -35,7 +36,7 @@ var VERTEX_SHADER = [
   // Never below a pixel; a sub-pixel point is dimmed instead, so its flux falls
   // with its size.
   '  vFlux = alpha * min(size, 1.0);',
-  '  gl_PointSize = max(size, 1.0);',
+  '  gl_PointSize = max(size, 1.0) * uPixelScale;',
   '  gl_Position = projectionMatrix * mvPosition;',
   '}'
 ].join('\n');
@@ -51,9 +52,10 @@ var FRAGMENT_SHADER = [
   '}'
 ].join('\n');
 
-export default function createCatalogue(scene) {
+export default function createCatalogue(scene, pixelScale) {
   // Shared by every tracer's material, by reference.
   var shared = {
+    uPixelScale: pixelScale,
     pointTexture:    { value: new THREE.TextureLoader().load(sprite) },
     uSize:           { value: 0.05 },
     uViewportHeight: { value: 600.0 }

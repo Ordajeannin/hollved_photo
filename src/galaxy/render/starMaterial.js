@@ -44,6 +44,7 @@ var VERT = [
   '#endif',
   'attribute vec4 customColor;',   // `color` would collide with three's own
   'uniform   float uSize;',
+  'uniform   float uPixelScale;',
   'varying   vec4  vColor;',
   '#ifdef MAGNITUDE',
   'attribute float aAbsMag;',
@@ -108,6 +109,7 @@ var VERT = [
   '#else',
   '  gl_PointSize = uSize;',
   '#endif',
+  '  gl_PointSize *= uPixelScale;',
   '  gl_Position  = projectionMatrix * mv;',
   '}'
 ].join('\n');
@@ -147,6 +149,7 @@ export default function createStarMaterial(size, opts) {
   map.minFilter       = THREE.LinearFilter;
 
   var uniforms = {
+    uPixelScale: opts.pixelScale || { value: 1 },
     tStar: { value: map },
     uSize: { value: size }
   };

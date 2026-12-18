@@ -1,9 +1,17 @@
 // production config
 var path = require('path');
 var MiniCssExtractPlugin = require('mini-css-extract-plugin');
+var MinimizerPlugin = require('minimizer-webpack-plugin');
 
 module.exports = {
   mode: 'production',
+
+  // The installed webpack default minifier produced an empty React root.
+  // Use the explicit Terser implementation and keep this covered by static tests.
+  optimization: { minimizer: [new MinimizerPlugin({
+    minify: MinimizerPlugin.terserMinify,
+    minimizerOptions: { compress: false }
+  })] },
 
   entry: './src/main',
 

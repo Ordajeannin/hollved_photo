@@ -17,6 +17,8 @@ import appEvents from '../service/appEvents.js';
 import appConfig from '../service/appConfig.js';
 import config from '../../config.js';
 import createEngine          from './engine.js';
+import sceneStore from '../store/scene.js';
+import { validateComposition } from './photography.mjs';
 import createCatalogue       from './catalogue.js';
 import createBaseControl     from './controls/baseControl.js';
 import createSpaceshipControl from './controls/spaceshipControl.js';
@@ -112,7 +114,60 @@ function sceneRenderer(container) {
   appConfig.on('camera', moveCamera);
   appConfig.on('tracersChanged', handleTracersChangedFromURL);
 
-  return { destroy: destroy };
+  return {
+    destroy: destroy,
+    exportPNG: function(options) { requireReady(); return engine.exportPNG(options); },
+    exportLimits: function() { requireReady(); return engine.exportLimits(); },
+    saveComposition: saveComposition,
+    restoreComposition: restoreComposition,
+    fitWindow: function() { requireReady(); engine.setCompositionViewport(null); }
+  };
+
+  function requireReady() {
+    if (!engine || sceneStore.isLoading()) throw new Error('Attendez le chargement du catalogue.');
+    if (cameraAnim) throw new Error('Attendez la fin du déplacement de la caméra.');
+  }
+
+  function saveComposition() {
+    requireReady();
+    updateQuery();
+    var configSnapshot = appConfig.snapshot();
+    configSnapshot.epoch = solarRenderer ? solarRenderer.getEpoch() : (configSnapshot.epoch ?? Date.now());
+    return {
+      format: 'hollved-cosmic-photography', version: 1, sampling: 'seeded-v1',
+      graph: sceneStore.getGraphName(), dataUrl: config.dataUrl,
+      savedAt: new Date().toISOString(),
+      viewport: engine.getViewport(),
+      rendering: { exposure: engine.getExposure(), power: engine.getPower() },
+      catalogue: tracerRanges.map(function(t) { return { id: t.id, color: t.color, count: t.count }; }),
+      config: configSnapshot,
+      camera: { position: engine.camera().position.toArray(),
+        quaternion: engine.camera().quaternion.toArray(), fov: engine.camera().fov }
+    };
+  }
+
+  function restoreComposition(input) {
+    requireReady();
+    var state = validateComposition(input);
+    if (state.graph !== sceneStore.getGraphName())
+      throw new Error('Ouvrez d’abord le catalogue « ' + state.graph + ' », puis restaurez cette composition.');
+    if (state.dataUrl !== config.dataUrl)
+      throw new Error('Cette composition utilise une autre source de données.');
+    var palette = tracerRanges.map(function(t) { return { id: t.id, color: t.color, count: t.count }; });
+    if (JSON.stringify(state.catalogue) !== JSON.stringify(palette) ||
+        !state.rendering || state.rendering.exposure !== engine.getExposure() || state.rendering.power !== engine.getPower())
+      throw new Error('Le catalogue ou le rendu a changé depuis cette sauvegarde.');
+    spaceshipControl.setEnabled(false); // clear residual motion before restoring
+    appConfig.restoreSnapshot(state.config);
+    spaceshipControl.setEnabled(currentMode === 'spaceship');
+    engine.setCompositionViewport(state.viewport);
+    var cam = engine.camera();
+    cam.position.fromArray(state.camera.position);
+    cam.quaternion.fromArray(state.camera.quaternion);
+    cam.fov = state.camera.fov;
+    cam.updateProjectionMatrix();
+    engine.markDirty();
+  }
 
   function beforeRender() {
     if (sliceEnabled && currentMode === 'satellite') applySlice();
@@ -440,7 +495,7 @@ function sceneRenderer(container) {
     if (!engine) {
       engine = createEngine(container);
       labelScene = engine.postScene();
-      catalogue = createCatalogue(engine.scene());
+      catalogue = createCatalogue(engine.scene(), engine.pixelScale);
       catalogue.setViewportHeight(container.clientHeight);
       engine.onResize(catalogue.setViewportHeight);
 

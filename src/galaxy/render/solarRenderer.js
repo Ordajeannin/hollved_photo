@@ -390,9 +390,9 @@ export default function createSolarRenderer(engine, markDirty, labels, onSunPos)
   var earthLoader = new THREE.ImageBitmapLoader().setOptions(BITMAP_OPTIONS).setPriority('high');
   var otherLoader = new THREE.ImageBitmapLoader().setOptions(BITMAP_OPTIONS).setPriority('low');
 
-  engine.onResize(function() {
-    viewportHeight = container.clientHeight || 600;
-    solarCamera.aspect = container.clientWidth / container.clientHeight;
+  engine.onResize(function(h, w) {
+    viewportHeight = h || 600;
+    solarCamera.aspect = w / h;
     solarCamera.updateProjectionMatrix();
   });
 
@@ -651,7 +651,7 @@ export default function createSolarRenderer(engine, markDirty, labels, onSunPos)
     geo.setAttribute('customColor', new THREE.BufferAttribute(dotColors, 4));
     geo.computeBoundingSphere();   // nothing moves after load
 
-    dots = new THREE.Points(geo, createStarMaterial(2 * DOT_PX));
+    dots = new THREE.Points(geo, createStarMaterial(2 * DOT_PX, { pixelScale: engine.pixelScale }));
     // Before the bodies (renderOrder 0/1), not after: the dots cannot depth-test
     // -- a body writes depth at its surface and would kill the dot at its own
     // centre -- so ordering is what occludes them. Drawing first is also right in
@@ -1016,6 +1016,7 @@ export default function createSolarRenderer(engine, markDirty, labels, onSunPos)
   }
 
   return {
+    getEpoch: function() { return manifest ? epochDays * 86400000 + Date.UTC(2000, 0, 1, 12) : (appConfig.getEpoch() ?? Date.now()); },
     setVisible: function(v) { _visible = v; markDirty(); },
     // Orbit trails and name labels, driven by the same radar toggle as the
     // cosmological ruler rings. Safe to call before the manifest resolves.

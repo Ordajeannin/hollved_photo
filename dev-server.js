@@ -11,11 +11,11 @@ var compiler = webpack(devConfig);
 // WebpackDevServer v5: options first, compiler second
 var server = new WebpackDevServer({
   port: port,
-  host: '0.0.0.0',
+  host: '127.0.0.1',
   static: './build',
   hot: true,
   historyApiFallback: true,
-  allowedHosts: 'all'
+  allowedHosts: 'auto'
 }, compiler);
 
 server.start().then(function() {

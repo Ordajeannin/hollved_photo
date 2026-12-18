@@ -99,9 +99,9 @@ export default function createLabelLayer(engine, markDirty, opts) {
   var _placed = {};    // declutter set -> array of accepted boxes
   var _counts = {};    // declutter set -> live entries in it
 
-  engine.onResize(function() {
-    viewportWidth  = container.clientWidth  || 800;
-    viewportHeight = container.clientHeight || 600;
+  engine.onResize(function(h, w) {
+    viewportWidth  = w || 800;
+    viewportHeight = h || 600;
   });
 
   // Apparent size: the right prominence for anything with a surface, and the

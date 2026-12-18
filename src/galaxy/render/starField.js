@@ -232,6 +232,7 @@ export default function createStarField(engine, markDirty, labels) {
     starCutoffPc = Math.pow(10, (STAR_MAG_LIMIT - brightest) / 5 + 1);
 
     stars = new THREE.Points(geo, createStarMaterial(2 * STAR_RADIUS_PC * PC_TO_MPC, {
+      pixelScale: engine.pixelScale,
       magnitude:  true,
       fluxScale:  STAR_FLUX,
       magLimit:   STAR_MAG_LIMIT,
@@ -241,7 +242,7 @@ export default function createStarField(engine, markDirty, labels) {
       unitsToPc2: 1 / (PC_TO_MPC * PC_TO_MPC)
     }));
     stars.material.uniforms.uViewportHeight.value =
-      engine.getContainer().clientHeight || 600;
+      engine.getViewport()[1] || 600;
     // onBeforeRender, not the afterToneMap pass: this feeds the vertex transform,
     // so a frame of latency would smear the whole field while the camera moves.
     stars.onBeforeRender = syncCamera;
