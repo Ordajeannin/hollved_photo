@@ -12,7 +12,8 @@
  * markDirty() was called, and the loop stops when nothing is in motion.
  */
 import * as THREE from 'three';
-import { RETINA, MAX_PIXELS, planExport } from './photography.mjs';
+import { RETINA, MAX_PIXELS, PRINT_LIMITS, PRINT_90_60, fitsDirect, planExport } from './photography.mjs';
+import { encodePrintPNG } from './printPNG.mjs';
 
 var CAMERA_FOV  = 70; // vertical field of view (degrees), human central vision is about 60
 // Safe because NOTHING drawn with this camera uses depth: the HDR target has no
@@ -26,6 +27,10 @@ var POWER    = 0.4;
 
 export default function createEngine(container) {
   var pixelScale = { value: 1 };
+  var pointProjectionY = { value: 1 };
+  var revision = 0;
+  var exporting = false;
+  var destroyed = false;
   var compositionViewport = null;
   var beforeRenderCallbacks = [];
   var afterToneMapCallbacks = [];
@@ -70,6 +75,7 @@ export default function createEngine(container) {
     getPower:     function() { return POWER; },
     markDirty:    markDirty,
     pixelScale:   pixelScale,
+    pointProjectionY: pointProjectionY,
     getViewport: function() { return compositionViewport ? compositionViewport.slice() :
       [container.clientWidth, container.clientHeight]; },
     setCompositionViewport: function(viewport) {
@@ -102,6 +108,11 @@ export default function createEngine(container) {
   };
 
   function markDirty() {
+    ++revision;
+    requestRedraw();
+  }
+
+  function requestRedraw() {
     needsRender = true;
     if (!loopRunning) {
       loopRunning = true;
@@ -138,7 +149,8 @@ export default function createEngine(container) {
     }
   }
 
-  function drawFrame(checkTarget) {
+  function drawFrame(checkTarget, renderCamera = camera, tileProjection) {
+    pointProjectionY.value = camera.projectionMatrix.elements[5];
     var i;
     for (i = 0; i < beforeRenderCallbacks.length; ++i) beforeRenderCallbacks[i](camera);
     renderer.setRenderTarget(hdrTarget);
@@ -148,12 +160,12 @@ export default function createEngine(container) {
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
         throw new Error('Mémoire graphique insuffisante pour cet export.');
     }
-    renderer.render(scene, camera);
+    renderer.render(scene, renderCamera);
     renderer.setRenderTarget(null);
     renderer.clear();
     renderer.render(tmScene, tmCamera);
-    for (i = 0; i < afterToneMapCallbacks.length; ++i) afterToneMapCallbacks[i](renderer, camera);
-    renderer.render(postScene, camera);
+    for (i = 0; i < afterToneMapCallbacks.length; ++i) afterToneMapCallbacks[i](renderer, renderCamera, tileProjection);
+    renderer.render(postScene, renderCamera);
   }
 
   function exportLimits() {
@@ -166,12 +178,25 @@ export default function createEngine(container) {
   }
 
   async function exportPNG(options = RETINA) {
-    var gl = renderer.getContext();
-    if (gl.isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
+    if (exporting) throw new Error('Un export est déjà en cours.');
     var size = renderer.getSize(new THREE.Vector2());
     var reference = compositionViewport || [size.x, size.y];
+    var plan = planExport(options.width, options.height, reference[0], reference[1], PRINT_LIMITS);
+    if (renderer.getContext().isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
+    var limits = exportLimits();
+    exporting = true;
+    try {
+      if (fitsDirect(plan.width, plan.height, limits)) return await exportDirect(plan, size);
+      return await exportTiled(plan, limits, options);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function exportDirect(plan, size) {
+    var gl = renderer.getContext();
+    if (gl.isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
     var oldScale = pixelScale.value;
-    var plan = planExport(options.width, options.height, reference[0], reference[1], exportLimits());
     var output = document.createElement('canvas');
     output.width = plan.width; output.height = plan.height;
     var ctx = output.getContext('2d');
@@ -182,10 +207,7 @@ export default function createEngine(container) {
       // All passes use the live camera and the same logical viewport. Only point
       // raster sizes scale: their subpixel flux and visibility thresholds stay put.
       pixelScale.value = plan.scale;
-      renderer.setSize(plan.renderWidth, plan.renderHeight, false);
-      hdrTarget.setSize(plan.renderWidth, plan.renderHeight);
-      if (gl.drawingBufferWidth !== plan.renderWidth || gl.drawingBufferHeight !== plan.renderHeight)
-        throw new Error('Cette résolution dépasse la capacité du navigateur.');
+      resizeForExport(gl, plan.renderWidth, plan.renderHeight);
       drawFrame(true);
       if (gl.isContextLost()) throw new Error('Mémoire graphique épuisée pendant le rendu.');
       // Copy immediately after drawing, before WebGL may discard its back buffer.
@@ -211,6 +233,101 @@ export default function createEngine(container) {
     }
   }
 
+  function resizeForExport(gl, width, height) {
+    renderer.setSize(width, height, false);
+    hdrTarget.setSize(width, height);
+    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height)
+      throw new Error('Cette résolution dépasse la capacité du navigateur.');
+  }
+
+  async function exportTiled(plan, limits, { onProgress, signal }) {
+    const gl = renderer.getContext();
+    // WebGL can clip a whole point when its centre lies outside the frustum.
+    // Each tile includes every centre that can contribute to its interior.
+    const pad = Math.ceil(limits.pointSizeRange[1] / 2) + 2;
+    const tileWidth = Math.min(4096, limits.maxWidth) - 2 * pad;
+    const bandHeight = Math.min(1024, limits.maxHeight - 2 * pad);
+    if (tileWidth < 1 || bandHeight < 1) throw new Error('Ce GPU ne permet pas de découper cette image.');
+
+    const view = camera.clone(false);
+    const projection = new THREE.Matrix4();
+    const initialRevision = revision;
+    const rowBytes = 1 + plan.width * 3; // filter byte then RGB, initialized to black
+    const size = renderer.getSize(new THREE.Vector2());
+    const oldScale = pixelScale.value;
+    const previousTarget = renderer.getRenderTarget();
+
+    function checkScene() {
+      signal?.throwIfAborted();
+      if (destroyed || revision !== initialRevision || !camera.position.equals(view.position) ||
+          !camera.quaternion.equals(view.quaternion)) {
+        throw new Error('La scène a changé pendant l’export. Stabilisez la vue, puis réessayez.');
+      }
+      if (gl.isContextLost()) throw new Error('Contexte graphique perdu. Rechargez la scène.');
+    }
+
+    const printDensity = plan.width === PRINT_90_60.width && plan.height === PRINT_90_60.height
+      ? Math.round(300 / 0.0254) : undefined;
+    return encodePrintPNG(plan.width, plan.height, async write => {
+      for (let top = 0; top < plan.height; top += bandHeight) {
+        checkScene();
+        const bottom = Math.min(top + bandHeight, plan.height);
+        const rows = new Uint8Array((bottom - top) * rowBytes);
+        const y = Math.max(0, top - plan.y);
+        const endY = Math.min(plan.renderHeight, bottom - plan.y);
+        if (endY > y) {
+          try {
+            pixelScale.value = plan.scale;
+            camera.updateMatrixWorld(); // full-frame projection for label layout
+            for (let x = 0; x < plan.renderWidth; x += tileWidth) {
+              const width = Math.min(tileWidth, plan.renderWidth - x);
+              const height = endY - y;
+              const left = Math.max(0, x - pad);
+              const upper = Math.max(0, y - pad);
+              const right = Math.min(plan.renderWidth, x + width + pad);
+              const lower = Math.min(plan.renderHeight, endY + pad);
+              const paddedWidth = right - left;
+              const paddedHeight = lower - upper;
+              resizeForExport(gl, paddedWidth, paddedHeight);
+              // Crop in clip space. The full camera and its aspect stay untouched.
+              projection.set(plan.renderWidth / paddedWidth, 0, 0,
+                (plan.renderWidth - 2 * left - paddedWidth) / paddedWidth,
+                0, plan.renderHeight / paddedHeight, 0,
+                (2 * upper + paddedHeight - plan.renderHeight) / paddedHeight,
+                0, 0, 1, 0, 0, 0, 0, 1);
+              view.projectionMatrix.multiplyMatrices(projection, camera.projectionMatrix);
+              view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+              drawFrame(true, view, projection);
+              const pixels = new Uint8Array(width * height * 4);
+              gl.readPixels(x - left, lower - endY, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+              if (gl.isContextLost()) throw new Error('Mémoire graphique épuisée pendant le rendu.');
+              for (let row = 0; row < height; ++row) {
+                let from = (height - 1 - row) * width * 4;
+                let to = (y + plan.y + row - top) * rowBytes + 1 + (plan.x + x) * 3;
+                for (let col = 0; col < width; ++col, from += 4, to += 3) {
+                  rows[to] = pixels[from];
+                  rows[to + 1] = pixels[from + 1];
+                  rows[to + 2] = pixels[from + 2];
+                }
+              }
+            }
+          } finally {
+            pixelScale.value = oldScale;
+            renderer.setSize(size.x, size.y, false);
+            hdrTarget.setSize(size.x, size.y);
+            renderer.setRenderTarget(previousTarget);
+            lastFrameTime = 0;
+            requestRedraw();
+          }
+        }
+        await write(rows);
+        onProgress?.(bottom / plan.height);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      signal?.throwIfAborted();
+    }, printDensity);
+  }
+
   function onResize() {
     var w = container.clientWidth, h = container.clientHeight;
     var logicalW = w, logicalH = h;
@@ -233,6 +350,7 @@ export default function createEngine(container) {
   }
 
   function destroy() {
+    destroyed = true;
     window.removeEventListener('resize', onResize, false);
     cancelAnimationFrame(rafId);
     container.removeChild(renderer.domElement);

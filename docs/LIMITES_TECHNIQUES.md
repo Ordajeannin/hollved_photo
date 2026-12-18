@@ -11,7 +11,7 @@ Le PNG est copié immédiatement après un rendu complet, avant que WebGL puisse
 ## Résolution et mémoire
 
 - Retina : 3456 × 2234, soit 7 720 704 pixels. Ordre de grandeur supplémentaire d’environ 147 Mio pour les surfaces de travail, hors scène et surcoûts du navigateur.
-- Limite de cette version : 33 554 432 pixels, soit environ 32 mégapixels. 7680 × 4320 est dans ce budget si le GPU accepte ces dimensions ; cela ne constitue pas une garantie de mémoire disponible.
+- Budget du rendu direct : 33 554 432 pixels. 7680 × 4320 est dans ce budget si le GPU accepte ces dimensions ; cela ne constitue pas une garantie de mémoire disponible.
 - Les dimensions sont aussi plafonnées par `MAX_TEXTURE_SIZE`, `MAX_RENDERBUFFER_SIZE` et `MAX_VIEWPORT_DIMS` relevés sur le contexte actif.
 - La plage `ALIASED_POINT_SIZE_RANGE` est consultable via `exportLimits()`. Les très gros sprites peuvent atteindre cette limite matérielle. Ce premier export ne remplace pas ces points par des quads.
 - Le rendu HDR est en demi-flottants lorsque les extensions nécessaires sont disponibles ; sinon l’upstream utilise un buffer 8 bits, avec une fidélité moindre.
@@ -19,13 +19,17 @@ Le PNG est copié immédiatement après un rendu complet, avant que WebGL puisse
 
 ## Très haute définition
 
-Le rendu par tuiles est différé. Une simple utilisation de `setViewOffset` ne suffit pas : la projection influe sur la taille des points, les points dont le centre tombe hors d’une tuile peuvent disparaître même si leur sprite la recouvre, et les labels/passes solaires doivent utiliser un cadre commun. Il faudra du recouvrement, un recadrage des bordures, un calcul de taille indépendant de la projection de tuile et une comparaison avec l’export direct.
+Les exports qui dépassent le budget direct ou les dimensions d’une seule surface passent automatiquement en rendu par tuiles. La taille totale est plafonnée à 20 000 pixels par côté et 160 millions de pixels. Cela couvre le préréglage 90 × 60 cm à 300 ppp et les dimensions 16K UHD (15 360 × 8 640), sous réserve du navigateur et des ressources disponibles.
 
-Les tuiles peuvent réduire la mémoire du framebuffer, mais pas la mémoire des catalogues, des textures, de l’image assemblée et de l’encodage. Pour dépasser les limites du canvas, envisager aussi un encodage PNG progressif hors canvas.
+La projection de chaque tuile découpe le cadre complet. Les points gardent la taille qu’ils auraient sur le cadre entier. Le recouvrement est calculé d’après la taille maximale des points sur le GPU et supprimé à l’assemblage. Les labels sont disposés dans le cadre complet. La passe du système solaire utilise le même découpage.
+
+Les bandes RGB sont envoyées à `CompressionStream` au fur et à mesure. Un fichier de tirage de 10630 × 7087 représenterait environ 216 Mio de pixels RGB bruts. Une seule bande de lecture est nécessaire à la fois, soit au plus 32 Mio de données RGB à cette largeur pour 1024 lignes, avec en plus les surfaces WebGL, le tampon de lecture d’une tuile et le PNG compressé conservé jusqu’au téléchargement. Le rendu peut être plus lent avec plusieurs millions de galaxies, car chaque tuile dessine de nouveau les catalogues visibles.
+
+La navigation ou l’arrivée de ressources en cours de calcul entraîne un arrêt si la scène change entre deux bandes. L’export peut aussi être annulé depuis le panneau. Le PNG de tirage utilise le profil standard sRGB et écrit une densité de 300 ppp pour le préréglage 90 × 60 cm.
 
 ## Fidélité et reproductibilité
 
-Le fichier reste un PNG RGBA 8 bits après conversion lumineuse, adapté au fond d’écran. Aucun export HDR linéaire, TIFF 16 bits, profil d’impression ou conversion CMJN n’est annoncé. Les couleurs doivent être vérifiées dans la chaîne d’impression. Le grain et le raster peuvent varier légèrement selon le GPU et le navigateur.
+Le fichier reste un PNG 8 bits par canal après conversion lumineuse, adapté au fond d’écran. Aucun export HDR linéaire, TIFF 16 bits, profil d’impression ou conversion CMJN n’est annoncé. Les couleurs doivent être vérifiées dans la chaîne d’impression. Le grain et le raster peuvent varier légèrement selon le GPU et le navigateur.
 
 Le JSON conserve les paramètres, la palette et les comptages, pas les binaires ni leurs empreintes. La source distante peut évoluer sans changer ces métadonnées. Les ressources auxiliaires arrivent de façon asynchrone ; attendre leur affichage avant d’exporter. La restauration refuse un autre catalogue, une source différente, une palette différente ou des constantes lumineuses différentes.
 

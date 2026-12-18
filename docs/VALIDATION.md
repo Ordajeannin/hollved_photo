@@ -13,4 +13,12 @@ Avec les dépendances résolues ici, le minificateur JavaScript par défaut de W
 
 ## Vérifications encore nécessaires
 
-Safari et les limites matérielles réelles du Mac n’ont pas été testés. Les vues rapprochées des galaxies locales, étoiles, CMB, planètes et repères ne sont pas couvertes par les essais de rendu de ce premier incrément. La fidélité absolue entre GPU et la chaîne colorimétrique de tirage restent à vérifier. Les tests ne valident pas encore de rendu par tuiles.
+Safari et les limites matérielles réelles du Mac n’ont pas été testés. Les vues rapprochées des galaxies locales, étoiles, CMB, planètes et repères ne sont pas couvertes par les essais de rendu de ce premier incrément. La fidélité absolue entre GPU et la chaîne colorimétrique de tirage restent à vérifier. À ce stade, le rendu par tuiles n’était pas encore couvert.
+
+## Export pour les tirages
+
+`npm audit` est passé de six alertes à zéro après la mise à jour des deux dépendances concernées. Les six tests unitaires et les cinq scénarios Chromium passent. Les scénarios Chromium ont été exécutés sur le serveur de développement et sur la version statique compilée.
+
+Sur le catalogue synthétique, les PNG direct et par tuiles en 3456 × 2234 ont donné les mêmes pixels après décodage, marges comprises. Les PNG 10630 × 7087 et 15360 × 8640 ont été vérifiés en décompressant toutes leurs lignes. Le premier contient la densité de 300 ppp.
+
+Sur la version compilée avec 19 255 galaxies des catalogues CfA1 et CfA2, le fichier 10630 × 7087 a été produit et décompressé intégralement. Cet essai a utilisé Chromium et les seuls relevés de galaxies. Safari et les couches auxiliaires ne sont pas couverts par cette validation.

@@ -218,6 +218,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
     var mat = new THREE.ShaderMaterial({
       uniforms: slice.withSlice({
         uPixelScale:     engine.pixelScale,
+        uPointProjectionY: engine.pointProjectionY,
         uSize:           { value: uSize },
         uViewportHeight: { value: viewportHeight },
         uShrink:         { value: 1.0 },        // set per frame, below
@@ -229,6 +230,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
         'uniform float uSize;',
         'uniform float uPixelScale;',
         'uniform float uViewportHeight;',
+        'uniform float uPointProjectionY;',
         'uniform float uShrink;',
         'uniform float uMinPx;',
         'uniform float uMinAlpha;',
@@ -250,7 +252,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
         // vPointSize stays NOMINAL: the fragment's min(vPointSize, 1.0) is the
         // far-field distance-flux law and must not follow the shrink. -mvPos.z,
         // not the radial length, because that is what the perspective divide does.
-        '  vPointSize = uSize * projectionMatrix[1][1] * uViewportHeight * 0.5 / -mvPos.z;',
+        '  vPointSize = uSize * uPointProjectionY * uViewportHeight * 0.5 / -mvPos.z;',
         '  gl_PointSize = max(vPointSize * uShrink, uMinPx) * uPixelScale;',
         '  gl_Position  = projectionMatrix * mvPos;',
         '}'

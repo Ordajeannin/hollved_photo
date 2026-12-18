@@ -53,6 +53,7 @@ var VERT = [
   'uniform   float uMinFlux;',
   'uniform   float uMinPx;',
   'uniform   float uViewportHeight;',
+  'uniform   float uPointProjectionY;',
   'uniform   vec3  uCamHi;',       // camera in THIS object's units, float32-rounded
   'uniform   vec3  uCamLo;',       // and the remainder it could not hold
   '#endif',
@@ -104,7 +105,7 @@ var VERT = [
   // does. Unlike the catalogue there is NO paired alpha fade: the flux above is
   // already the real one, and dimming it again would double-count.
   '#ifdef MAGNITUDE',
-  '  gl_PointSize = max(uSize * projectionMatrix[1][1] * uViewportHeight * 0.5',
+  '  gl_PointSize = max(uSize * uPointProjectionY * uViewportHeight * 0.5',
   '                     / length(mv.xyz), uMinPx);',
   '#else',
   '  gl_PointSize = uSize;',
@@ -163,6 +164,7 @@ export default function createStarMaterial(size, opts) {
     uniforms.uMinFlux = {
       value: opts.fluxScale * Math.pow(10, -0.4 * opts.magLimit) / 100
     };
+    uniforms.uPointProjectionY = opts.pointProjectionY;
     uniforms.uMinPx          = { value: opts.minPx };
     uniforms.uViewportHeight = { value: 600 };   // owner updates it on resize
     uniforms.uCamHi          = { value: new THREE.Vector3() };

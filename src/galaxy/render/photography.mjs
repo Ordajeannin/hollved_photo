@@ -1,14 +1,21 @@
 export const RETINA = Object.freeze({ width: 3456, height: 2234 });
 export const MAX_PIXELS = 32 * 1024 * 1024;
 
+export const PRINT_90_60 = Object.freeze({ width: 10630, height: 7087 });
+export const PRINT_LIMITS = Object.freeze({ maxWidth: 20000, maxHeight: 20000, maxPixels: 160_000_000 });
+
+export function fitsDirect(width, height, limits) {
+  return width <= limits.maxWidth && height <= limits.maxHeight && width * height <= limits.maxPixels;
+}
+
 // Keep the full authored frame. A different paper/screen ratio adds black margins.
 export function planExport(width, height, viewWidth, viewHeight, limits) {
   for (const n of [width, height, viewWidth, viewHeight]) {
     if (!Number.isSafeInteger(n) || n <= 0) throw new Error('Dimensions entières positives requises.');
   }
-  if (width > limits.maxWidth || height > limits.maxHeight || width * height > limits.maxPixels) {
+  if (!fitsDirect(width, height, limits)) {
     throw new Error(`Export trop grand : limite ${limits.maxWidth} × ${limits.maxHeight}, ` +
-      `${Math.floor(limits.maxPixels / 1e6)} mégapixels. Le rendu par tuiles reste à valider.`);
+      `${Math.floor(limits.maxPixels / 1e6)} mégapixels.`);
   }
   const scale = Math.min(width / viewWidth, height / viewHeight);
   const renderWidth = Math.max(1, Math.round(viewWidth * scale));

@@ -495,7 +495,7 @@ function sceneRenderer(container) {
     if (!engine) {
       engine = createEngine(container);
       labelScene = engine.postScene();
-      catalogue = createCatalogue(engine.scene(), engine.pixelScale);
+      catalogue = createCatalogue(engine.scene(), engine.pixelScale, engine.pointProjectionY);
       catalogue.setViewportHeight(container.clientHeight);
       engine.onResize(catalogue.setViewportHeight);
 

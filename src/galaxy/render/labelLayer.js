@@ -323,7 +323,12 @@ export default function createLabelLayer(engine, markDirty, opts) {
     // independently -- the radar toggle drives them all, but the `local` and
     // `stars` tracers also gate their own. Raising a flag only decides what the
     // next update() may draw, never what is on screen right now.
-    setGroupVisible: function(name, v) { group(name).visible = v; markDirty(); },
+    setGroupVisible: function(name, v) {
+      var state = group(name);
+      if (state.visible === v) return;
+      state.visible = v;
+      markDirty();
+    },
 
     // For a group whose whole extent is scale-limited. The solar overlay fades
     // out as a unit, so its names go with it rather than being clipped by a far

@@ -17,6 +17,7 @@ var VERTEX_SHADER = [
   'uniform float uSize;',
   'uniform float uPixelScale;',
   'uniform float uViewportHeight;',
+  'uniform float uPointProjectionY;',
   // The point's alpha, already dimmed for its sub-pixel size: the one value the
   // fragment shader needs. A single varying keeps the per-vertex output small,
   // which is what a tile-based (mobile) GPU writes to memory and reads back.
@@ -26,7 +27,7 @@ var VERTEX_SHADER = [
   // world position the slice is tested in.
   '  float alpha = uColor.a * sliceAlpha(position);',
   '  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-  '  float size = uSize * projectionMatrix[1][1] * uViewportHeight * 0.5 / length(mvPosition.xyz);',
+  '  float size = uSize * uPointProjectionY * uViewportHeight * 0.5 / length(mvPosition.xyz);',
   // Invisible, behind the camera (view-space z > 0), or far below a pixel.
   '  if (alpha < 0.004 || mvPosition.z > 0.0 || size < 0.0003) {',
   '    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
@@ -52,10 +53,11 @@ var FRAGMENT_SHADER = [
   '}'
 ].join('\n');
 
-export default function createCatalogue(scene, pixelScale) {
+export default function createCatalogue(scene, pixelScale, pointProjectionY) {
   // Shared by every tracer's material, by reference.
   var shared = {
     uPixelScale: pixelScale,
+    uPointProjectionY: pointProjectionY,
     pointTexture:    { value: new THREE.TextureLoader().load(sprite) },
     uSize:           { value: 0.05 },
     uViewportHeight: { value: 600.0 }

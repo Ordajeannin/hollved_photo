@@ -28,9 +28,11 @@ async function fixture(page) {
   return errors;
 }
 async function png(page) {
-  const wait = page.waitForEvent('download');
+  const result = page.waitForEvent('download', { timeout: 25000 }).catch(async error => {
+    throw new Error(`Export interrompu (${await page.getByRole('status').textContent()})`, { cause: error });
+  });
   await page.getByRole('button', {name:'Exporter le PNG', exact:true}).click();
-  const file = await wait; return fs.readFile(await file.path());
+  return fs.readFile(await (await result).path());
 }
 async function imageStats(page, bytes) {
   return page.evaluate(async base64 => {
@@ -85,3 +87,91 @@ test('save, navigate, restore: same PNG; bad files and GPU allocation failures r
   expect((await png(page)).equals(original)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// Decode the regular export via the browser. The tiled export also has a raw
+// scanline check so no browser-sized canvas is required to verify print sizes.
+async function compareImages(page, direct, tiled) {
+  return page.evaluate(async images => {
+    async function read(base64) {
+      const blob = await (await fetch('data:image/png;base64,' + base64)).blob();
+      const img = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(img.width, img.height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, img.width, img.height).data;
+    }
+    const [a, b] = await Promise.all(images.map(read));
+    let lit = 0, changed = 0, absoluteError = 0, reference = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const sum = a[i] + a[i+1] + a[i+2];
+      if (sum) lit++;
+      reference += sum;
+      const diff = Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]);
+      if (diff) changed++;
+      absoluteError += diff;
+    }
+    return { lit, changed, relativeError: absoluteError / reference };
+  }, [direct.toString('base64'), tiled.toString('base64')]);
+}
+
+test('overlapping tiles reproduce the same coloured frame and black margins', async ({page}) => {
+  const errors = await fixture(page);
+  const direct = await png(page);
+  await page.evaluate(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const getParameter = proto.getParameter;
+    // Force several horizontal and vertical seams at a size we can compare.
+    proto.getParameter = function(p) {
+      return p === this.MAX_VIEWPORT_DIMS ? Int32Array.of(2048, 2048) : getParameter.call(this, p);
+    };
+  });
+  const tiled = await png(page);
+  const stats = await compareImages(page, direct, tiled);
+  expect(stats.lit).toBeGreaterThan(100);
+  console.log('Direct vs tiled', stats);
+  expect(stats.relativeError).toBeLessThan(0.002);
+  expect(stats.changed).toBeLessThan(100);
+  expect(await page.locator('.graph-full-size canvas').evaluate(c => [c.width,c.height])).toEqual([1000,700]);
+  expect(errors).toEqual([]);
+});
+
+for (const { width, height, preset } of [
+  { width: 10630, height: 7087, preset: 'Tirage 90 × 60 cm à 300 ppp' },
+  { width: 15360, height: 8640 }
+]) {
+  test(`${width} × ${height} produces a complete print PNG`, async ({page}) => {
+    const errors = await fixture(page);
+    if (preset) {
+      await page.getByRole('button', { name: preset }).click();
+    } else {
+      await page.getByLabel('Largeur (px)').fill(String(width));
+      await page.getByLabel('Hauteur (px)').fill(String(height));
+    }
+    const bytes = await png(page);
+    expect(bytes.toString('ascii', 12, 16)).toBe('IHDR');
+    expect(bytes.readUInt32BE(16)).toBe(width);
+    expect(bytes.readUInt32BE(20)).toBe(height);
+    expect(bytes[25]).toBe(2);
+    const compressed = [];
+    let density;
+    for (let pos = 8; pos < bytes.length;) {
+      const len = bytes.readUInt32BE(pos);
+      const type = bytes.toString('ascii', pos + 4, pos + 8);
+      const data = bytes.subarray(pos + 8, pos + 8 + len);
+      if (type === 'IDAT') compressed.push(data);
+      if (type === 'pHYs') density = [data.readUInt32BE(0), data.readUInt32BE(4), data[8]];
+      pos += 12 + len;
+    }
+    expect(density).toEqual(preset ? [11811,11811,1] : undefined);
+    const { Readable } = require('node:stream');
+    const { createInflate } = require('node:zlib');
+    let count = 0, nonblack = false;
+    for await (const chunk of Readable.from(compressed).pipe(createInflate())) {
+      count += chunk.length;
+      nonblack ||= chunk.some(value => value > 0);
+    }
+    expect(count).toBe((1 + width * 3) * height);
+    expect(nonblack).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}

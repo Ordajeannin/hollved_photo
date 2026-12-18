@@ -984,7 +984,7 @@ export default function createSolarRenderer(engine, markDirty, labels, onSunPos)
     labels.setGroupVisible('solar', _radarVisible);
   }
 
-  function solarPass(threeRenderer, mainCamera) {
+  function solarPass(threeRenderer, mainCamera, tileProjection) {
     if (!_visible) return;
     // Past the far plane, plus the heliosphere's own length, every body, trail
     // and the shell itself would be clipped: skip the bookkeeping and the pass.
@@ -996,7 +996,15 @@ export default function createSolarRenderer(engine, markDirty, labels, onSunPos)
     solarCamera.updateMatrixWorld();
     updateSolarFrame();
     threeRenderer.clearDepth();
-    threeRenderer.render(solarScene, solarCamera);
+    if (tileProjection) {
+      solarCamera.projectionMatrix.premultiply(tileProjection);
+      solarCamera.projectionMatrixInverse.copy(solarCamera.projectionMatrix).invert();
+    }
+    try {
+      threeRenderer.render(solarScene, solarCamera);
+    } finally {
+      if (tileProjection) solarCamera.updateProjectionMatrix();
+    }
   }
 
   engine.onAfterToneMap(solarPass);

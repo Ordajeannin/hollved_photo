@@ -233,6 +233,7 @@ export default function createStarField(engine, markDirty, labels) {
 
     stars = new THREE.Points(geo, createStarMaterial(2 * STAR_RADIUS_PC * PC_TO_MPC, {
       pixelScale: engine.pixelScale,
+      pointProjectionY: engine.pointProjectionY,
       magnitude:  true,
       fluxScale:  STAR_FLUX,
       magLimit:   STAR_MAG_LIMIT,
@@ -606,7 +607,7 @@ export default function createStarField(engine, markDirty, labels) {
       // Fade IN, so the sign is flipped against the house law above.
       var o = Math.log10(d / ORBIT_FADE_PC) / ORBIT_FADE_DECADES;
       o = on ? Math.min(1, Math.max(0, o)) : 0;
-      var pxPerRad = (engine.getContainer().clientHeight || 600) /
+      var pxPerRad = (engine.getViewport()[1] || 600) /
                      (2 * Math.tan(camera.fov * Math.PI / 360));
       if (orbit.userData.spanPc / d * pxPerRad < ORBIT_MIN_PX) o = 0;
       orbit.visible = o > 0;
