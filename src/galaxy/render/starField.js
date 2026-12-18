@@ -233,6 +233,7 @@ export default function createStarField(engine, markDirty, labels) {
 
     stars = new THREE.Points(geo, createStarMaterial(2 * STAR_RADIUS_PC * PC_TO_MPC, {
       pixelScale: engine.photoPointScale,
+      photoPointRaster: engine.photoPointRaster,
       pointProjectionY: engine.pointProjectionY,
       magnitude:  true,
       fluxScale:  STAR_FLUX,

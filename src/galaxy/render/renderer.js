@@ -134,7 +134,9 @@ function sceneRenderer(container) {
   function setPhotoLook(look, original = false) {
     photoLook = look;
     showOriginal = original;
-    if (engine) engine.setPhotoLook(original ? DEFAULT_PHOTO_LOOK : look);
+    var activeLook = original ? DEFAULT_PHOTO_LOOK : look;
+    if (engine) engine.setPhotoLook(activeLook);
+    if (catalogue && catalogue.setPhotoLook(activeLook)) engine.markDirty();
   }
 
   function saveComposition() {
@@ -507,7 +509,7 @@ function sceneRenderer(container) {
       engine = createEngine(container);
       engine.setPhotoLook(showOriginal ? DEFAULT_PHOTO_LOOK : photoLook);
       labelScene = engine.postScene();
-      catalogue = createCatalogue(engine.scene(), engine.photoPointScale, engine.pointProjectionY);
+      catalogue = createCatalogue(engine.scene(), engine.photoPointScale, engine.pointProjectionY, engine.photoPointRaster);
       catalogue.setViewportHeight(container.clientHeight);
       engine.onResize(catalogue.setViewportHeight);
 
@@ -593,6 +595,7 @@ function sceneRenderer(container) {
     }
 
     catalogue.setTracers(tracers);
+    catalogue.setPhotoLook(showOriginal ? DEFAULT_PHOTO_LOOK : photoLook);
 
     var _cv = appConfig.getVisibleTracers();
     sliceEnabled = _cv ? _cv.indexOf('slice') >= 0 : false;

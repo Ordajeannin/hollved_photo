@@ -26,6 +26,7 @@ import { useState, useEffect } from 'react';
 import appEvents from './service/appEvents.js';
 import appConfig from './service/appConfig.js';
 import DensityChart from './densityChart.jsx';
+import colorToCSS from './utils/tracerColor.js';
 
 var DEFAULT_HIDDEN    = ['cmb', 'radar', 'slice'];
 var AUX_IDS           = ['local', 'cmb', 'radar', 'slice'];
@@ -201,14 +202,6 @@ export default function TracerSelector() {
       )}
     </div>
   );
-}
-
-function colorToCSS(color32) {
-  if (typeof color32 === 'string') return color32;
-  var r = (color32 >>> 24) & 0xff;
-  var g = (color32 >>> 16) & 0xff;
-  var b = (color32 >>> 8)  & 0xff;
-  return 'rgb(' + r + ',' + g + ',' + b + ')';
 }
 
 // Pick a tick color (black or white) based on Rec.709 relative luminance of the

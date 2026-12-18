@@ -40,3 +40,13 @@ test('reject unsupported, malformed and nonfinite composition data', () => {
   for (const mutate of mutations) { const s = state(); mutate(s); assert.throws(() => validateComposition(s)); }
   assert.throws(() => validateComposition('{bad json'));
 });
+
+test('photo settings preserve independent catalogue gains and reject invalid saved values', () => {
+  const s = state();
+  s.rendering = { photoLook: { pointSize: 10, filamentBrightness: 110, catalogueBrightness: { pink: 0, cyan: 135 } } };
+  assert.deepEqual(validateComposition(JSON.stringify(s)), s);
+  s.rendering.photoLook.catalogueBrightness.pink = -1;
+  assert.throws(() => validateComposition(s));
+  s.rendering.photoLook.catalogueBrightness = [];
+  assert.throws(() => validateComposition(s));
+});

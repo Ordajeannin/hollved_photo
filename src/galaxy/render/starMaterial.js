@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import starTexture from './sprite.js';
 import slice from './slice.js';
+import pointRaster from './photoPointRaster.js';
 
 /**
  * A point light source drawn at a fixed SCREEN size: star catalogues, and any body
@@ -41,6 +42,7 @@ var VERT = [
   // body dots, and a wedge cut through the planets would be nonsense.
   '#ifdef MAGNITUDE',
   slice.GLSL,
+  pointRaster,
   '#endif',
   'attribute vec4 customColor;',   // `color` would collide with three's own
   'uniform   float uSize;',
@@ -111,6 +113,9 @@ var VERT = [
   '  gl_PointSize = uSize;',
   '#endif',
   '  gl_PointSize *= uPixelScale;',
+  '#ifdef MAGNITUDE',
+  '  vColor.rgb *= photoPointCoverage(gl_PointSize);',
+  '#endif',
   '  gl_Position  = projectionMatrix * mv;',
   '}'
 ].join('\n');
@@ -165,6 +170,7 @@ export default function createStarMaterial(size, opts) {
       value: opts.fluxScale * Math.pow(10, -0.4 * opts.magLimit) / 100
     };
     uniforms.uPointProjectionY = opts.pointProjectionY;
+    uniforms.uPhotoPointRaster = opts.photoPointRaster;
     uniforms.uMinPx          = { value: opts.minPx };
     uniforms.uViewportHeight = { value: 600 };   // owner updates it on resize
     uniforms.uCamHi          = { value: new THREE.Vector3() };

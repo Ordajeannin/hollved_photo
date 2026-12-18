@@ -7,12 +7,24 @@ export const PRINT_LIMITS = Object.freeze({ maxWidth: 20000, maxHeight: 20000, m
 export const DEFAULT_PHOTO_LOOK = Object.freeze({ filamentBrightness: 100, pointSize: 100 });
 export const PHOTO_LOOK_LIMITS = Object.freeze({
   filamentBrightness: Object.freeze({ min: 50, max: 200 }),
-  pointSize: Object.freeze({ min: 50, max: 175 })
+  pointSize: Object.freeze({ min: 10, max: 175 })
 });
 
+export const CATALOGUE_BRIGHTNESS = Object.freeze({ min: 0, max: 200, neutral: 100 });
+
+export function catalogueBrightness(look, id) {
+  const values = look?.catalogueBrightness ?? {};
+  return Object.hasOwn(values, id) ? values[id] : CATALOGUE_BRIGHTNESS.neutral;
+}
+
 function isPhotoLook(look) {
-  return look && Object.entries(PHOTO_LOOK_LIMITS).every(([key, { min, max }]) =>
-    Number.isInteger(look[key]) && look[key] >= min && look[key] <= max);
+  if (!look || !Object.entries(PHOTO_LOOK_LIMITS).every(([key, { min, max }]) =>
+    Number.isInteger(look[key]) && look[key] >= min && look[key] <= max)) return false;
+  const gains = look.catalogueBrightness;
+  if (gains === undefined) return true;
+  return gains !== null && typeof gains === 'object' && !Array.isArray(gains) &&
+    Object.entries(gains).every(([id, value]) => /^[a-z0-9_-]+$/i.test(id) &&
+      Number.isInteger(value) && value >= CATALOGUE_BRIGHTNESS.min && value <= CATALOGUE_BRIGHTNESS.max);
 }
 
 export function fitsDirect(width, height, limits) {

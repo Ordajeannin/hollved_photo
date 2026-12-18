@@ -47,6 +47,9 @@ export default function createEngine(container) {
   scene.add(camera);
 
   var renderer = new THREE.WebGLRenderer({ antialias: false });
+  var gl = renderer.getContext();
+  var pointSizeRange = Array.from(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE));
+  var photoPointRaster = { value: new THREE.Vector2(pointSizeRange[0], 1) };
   renderer.autoClear = false;   // all clears are explicit so postScene can add on top
   renderer.setClearColor(0x000000, 1);
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -78,6 +81,7 @@ export default function createEngine(container) {
     markDirty:    markDirty,
     pixelScale:   pixelScale,
     photoPointScale: photoPointScale,
+    photoPointRaster: photoPointRaster,
     setPhotoLook: function(look) {
       if (look.filamentBrightness === photoLook.filamentBrightness && look.pointSize === photoLook.pointSize) return;
       photoLook = look;
@@ -160,6 +164,7 @@ export default function createEngine(container) {
   function drawFrame(checkTarget, renderCamera = camera, tileProjection) {
     pointProjectionY.value = camera.projectionMatrix.elements[5];
     photoPointScale.value = pixelScale.value * (photoLook.pointSize / 100);
+    photoPointRaster.value.y = Math.min(1, photoLook.pointSize / 50);
     tmMesh.material.uniforms.filamentGain.value = photoLook.filamentBrightness / 100;
     var i;
     for (i = 0; i < beforeRenderCallbacks.length; ++i) beforeRenderCallbacks[i](camera);
@@ -183,7 +188,7 @@ export default function createEngine(container) {
     var viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
     var side = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
     return { maxWidth: Math.min(side, viewport[0]), maxHeight: Math.min(side, viewport[1]),
-      maxPixels: MAX_PIXELS, pointSizeRange: Array.from(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)),
+      maxPixels: MAX_PIXELS, pointSizeRange: pointSizeRange.slice(),
       hdr: hdrTarget.texture.type === THREE.HalfFloatType };
   }
 

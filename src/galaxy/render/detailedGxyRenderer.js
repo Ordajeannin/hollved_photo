@@ -3,6 +3,7 @@ import { seededRandom } from './photography.mjs';
 import config from '../../config.js';
 import { galaxyFrame } from './coordUtils.js';
 import slice from './slice.js';
+import pointRaster from './photoPointRaster.js';
 
 /**
  * @param {object}   labels        the scene-wide label layer; galaxy names go in
@@ -218,6 +219,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
     var mat = new THREE.ShaderMaterial({
       uniforms: slice.withSlice({
         uPixelScale:     engine.photoPointScale,
+        uPhotoPointRaster: engine.photoPointRaster,
         uPointProjectionY: engine.pointProjectionY,
         uSize:           { value: uSize },
         uViewportHeight: { value: viewportHeight },
@@ -227,6 +229,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
       }),
       vertexShader: [
         slice.GLSL,
+        pointRaster,
         'uniform float uSize;',
         'uniform float uPixelScale;',
         'uniform float uViewportHeight;',
@@ -253,7 +256,9 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
         // far-field distance-flux law and must not follow the shrink. -mvPos.z,
         // not the radial length, because that is what the perspective divide does.
         '  vPointSize = uSize * uPointProjectionY * uViewportHeight * 0.5 / -mvPos.z;',
-        '  gl_PointSize = max(vPointSize * uShrink, uMinPx) * uPixelScale;',
+        '  float diameter = max(vPointSize * uShrink, uMinPx) * uPixelScale;',
+        '  vColor.rgb *= photoPointCoverage(diameter);',
+        '  gl_PointSize = diameter;',
         '  gl_Position  = projectionMatrix * mvPos;',
         '}'
       ].join('\n'),

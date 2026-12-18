@@ -10,9 +10,12 @@
 import * as THREE from 'three';
 import sprite from './sprite.js';
 import slice from './slice.js';
+import pointRaster from './photoPointRaster.js';
+import { catalogueBrightness } from './photography.mjs';
 
 var VERTEX_SHADER = [
   slice.GLSL,
+  pointRaster,
   'uniform vec4 uColor;',
   'uniform float uSize;',
   'uniform float uPixelScale;',
@@ -36,27 +39,30 @@ var VERTEX_SHADER = [
   '  }',
   // Never below a pixel; a sub-pixel point is dimmed instead, so its flux falls
   // with its size.
-  '  vFlux = alpha * min(size, 1.0);',
-  '  gl_PointSize = max(size, 1.0) * uPixelScale;',
+  '  float diameter = max(size, 1.0) * uPixelScale;',
+  '  vFlux = alpha * min(size, 1.0) * photoPointCoverage(diameter);',
+  '  gl_PointSize = diameter;',
   '  gl_Position = projectionMatrix * mvPosition;',
   '}'
 ].join('\n');
 
 var FRAGMENT_SHADER = [
   'uniform vec4 uColor;',
+  'uniform float uBrightness;',
   'uniform sampler2D pointTexture;',
   'varying float vFlux;',
   'void main() {',
   '  vec4 tColor = texture2D(pointTexture, gl_PointCoord);',
   '  if (tColor.a < 0.01) discard;',
-  '  gl_FragColor = vec4(uColor.rgb, tColor.a * vFlux);',
+  '  gl_FragColor = vec4(uColor.rgb * uBrightness, tColor.a * vFlux);',
   '}'
 ].join('\n');
 
-export default function createCatalogue(scene, pixelScale, pointProjectionY) {
+export default function createCatalogue(scene, pixelScale, pointProjectionY, photoPointRaster) {
   // Shared by every tracer's material, by reference.
   var shared = {
     uPixelScale: pixelScale,
+    uPhotoPointRaster: photoPointRaster,
     uPointProjectionY: pointProjectionY,
     pointTexture:    { value: new THREE.TextureLoader().load(sprite) },
     uSize:           { value: 0.05 },
@@ -66,6 +72,18 @@ export default function createCatalogue(scene, pixelScale, pointProjectionY) {
 
   return {
     setTracers: setTracers,
+    setPhotoLook: function(look) {
+      var changed = false;
+      clouds.forEach(function(points) {
+        var gain = catalogueBrightness(look, points.name) / 100;
+        var brightness = points.material.uniforms.uBrightness;
+        if (brightness.value !== gain) {
+          brightness.value = gain;
+          changed = true;
+        }
+      });
+      return changed;
+    },
     setTracerVisible: function(id, visible) {
       clouds.forEach(function(points) { if (points.name === id) points.visible = visible; });
     },
@@ -106,6 +124,7 @@ export default function createCatalogue(scene, pixelScale, pointProjectionY) {
   function createMaterial(color) {
     return new THREE.ShaderMaterial({
       uniforms: slice.withSlice(Object.assign({}, shared, {
+        uBrightness: { value: 1 },
         uColor: { value: new THREE.Vector4(
           ((color >>> 24) & 0xff) / 255, ((color >>> 16) & 0xff) / 255,
           ((color >>> 8)  & 0xff) / 255, (color & 0xff) / 255) }

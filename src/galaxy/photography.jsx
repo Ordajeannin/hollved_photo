@@ -1,5 +1,8 @@
-import { useId, useRef, useState } from 'react';
-import { RETINA, PRINT_90_60, DEFAULT_PHOTO_LOOK, PHOTO_LOOK_LIMITS, downloadBlob } from './render/photography.mjs';
+import { useEffect, useId, useRef, useState } from 'react';
+import appEvents from './service/appEvents.js';
+import colorToCSS from './utils/tracerColor.js';
+import { RETINA, PRINT_90_60, DEFAULT_PHOTO_LOOK, PHOTO_LOOK_LIMITS,
+  CATALOGUE_BRIGHTNESS, catalogueBrightness, downloadBlob } from './render/photography.mjs';
 
 export default function Photography({ rendererRef }) {
   const [open, setOpen] = useState(false);
@@ -8,10 +11,16 @@ export default function Photography({ rendererRef }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [look, setLook] = useState(DEFAULT_PHOTO_LOOK);
+  const [catalogues, setCatalogues] = useState([]);
   const [showOriginal, setShowOriginal] = useState(false);
   const sliderId = useId();
   const fileRef = useRef(null);
   const exportRef = useRef(null);
+
+  useEffect(() => {
+    appEvents.tracerRangesReady.on(setCatalogues);
+    return () => appEvents.tracerRangesReady.off(setCatalogues);
+  }, []);
 
   async function run(action) {
     setBusy(true); setMessage('');
@@ -26,14 +35,21 @@ export default function Photography({ rendererRef }) {
     rendererRef.current?.setPhotoLook(nextLook, original);
   }
 
-  function renderSlider(name, label) {
+  function setCatalogueBrightness(id, value) {
+    const brightness = { ...look.catalogueBrightness, [id]: value };
+    if (value === CATALOGUE_BRIGHTNESS.neutral) delete brightness[id];
+    const nextLook = { ...look, catalogueBrightness: brightness };
+    if (!Object.keys(brightness).length) delete nextLook.catalogueBrightness;
+    preview(nextLook, false);
+  }
+
+  function renderSlider(name, label, value, { min, max }, onChange) {
     const id = `${sliderId}-${name}`;
-    return <label className='photo-slider' htmlFor={id}>
+    return <label key={name} className='photo-slider' htmlFor={id}>
       <span>{label}</span>
-      <span className='photo-slider-value' aria-hidden='true'>{look[name]} %</span>
-      <input id={id} type='range' min={PHOTO_LOOK_LIMITS[name].min} max={PHOTO_LOOK_LIMITS[name].max}
-        step='5' value={look[name]} aria-valuetext={`${look[name]} %`} disabled={busy}
-        onChange={event => preview({ ...look, [name]: Number(event.target.value) }, false)} />
+      <span className='photo-slider-value' aria-hidden='true'>{value} %</span>
+      <input id={id} type='range' min={min} max={max} step='5' value={value}
+        aria-valuetext={`${value} %`} onChange={event => onChange(Number(event.target.value))} />
     </label>;
   }
 
@@ -42,8 +58,17 @@ export default function Photography({ rendererRef }) {
     {open && <section aria-label='Cosmic Photography' className='photo-panel'>
       <fieldset className='photo-look' disabled={busy}>
         <legend>Rendu</legend>
-        {renderSlider('filamentBrightness', 'Luminosité des filaments')}
-        {renderSlider('pointSize', 'Taille des points')}
+        {renderSlider('filamentBrightness', 'Luminosité des filaments', look.filamentBrightness,
+          PHOTO_LOOK_LIMITS.filamentBrightness, value => preview({ ...look, filamentBrightness: value }, false))}
+        {renderSlider('pointSize', 'Taille des points', look.pointSize,
+          PHOTO_LOOK_LIMITS.pointSize, value => preview({ ...look, pointSize: value }, false))}
+        {catalogues.length > 0 && <details className='photo-catalogues'>
+          <summary>Luminosité par catalogue</summary>
+          {catalogues.map(({ id, name, color }, index) => renderSlider(`catalogue-${index}`, <>
+            <span className='photo-swatch' aria-hidden='true' style={{ backgroundColor: colorToCSS(color) }} />
+            {name}
+          </>, catalogueBrightness(look, id), CATALOGUE_BRIGHTNESS, value => setCatalogueBrightness(id, value)))}
+        </details>}
         <div className='photo-compare' role='group' aria-label='Comparaison du rendu'>
           <button type='button' aria-pressed={showOriginal} onClick={() => preview(look, true)}>Avant</button>
           <button type='button' aria-pressed={!showOriginal} onClick={() => preview(look, false)}>Après</button>

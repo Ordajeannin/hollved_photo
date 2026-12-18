@@ -141,6 +141,51 @@ test('photo sliders preview and export on the same view, and survive saving and 
   expect(errors).toEqual([]);
 });
 
+test('catalogue brightness isolates each colour and the fine points survive export', async ({page}) => {
+  const errors = await fixture(page);
+  await page.getByLabel('Largeur (px)').fill('1000');
+  await page.getByLabel('Hauteur (px)').fill('700');
+  const original = await png(page);
+  await page.getByText('Luminosité par catalogue', { exact: true }).click();
+  const pink = page.getByRole('slider', { name: 'pink', exact: true });
+  const cyan = page.getByRole('slider', { name: 'cyan', exact: true });
+  const points = page.getByRole('slider', { name: 'Taille des points' });
+
+  await pink.press('Home');
+  const pinkMuted = await png(page);
+  expect(pinkMuted.equals(original)).toBe(false);
+  await page.getByRole('checkbox', { name: 'pink', exact: true }).uncheck();
+  expect((await png(page)).equals(pinkMuted)).toBe(true);
+  await page.getByRole('checkbox', { name: 'pink', exact: true }).check();
+
+  await cyan.press('End');
+  expect((await png(page)).equals(pinkMuted)).toBe(false);
+  await points.press('Home');
+  await expect(points).toHaveValue('10');
+  const adjusted = await png(page);
+  expect((await imageStats(page, adjusted)).nonblack).toBeGreaterThan(100);
+  for (let i = 0; i < 8; ++i) await points.press('ArrowRight');
+  await expect(points).toHaveValue('50');
+  expect((await png(page)).equals(adjusted)).toBe(false);
+  await points.press('Home');
+
+  await page.getByRole('button', { name: 'Avant', exact: true }).click();
+  expect((await png(page)).equals(original)).toBe(true);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Sauvegarder la composition', exact: true }).click();
+  const saved = await fs.readFile(await (await download).path());
+  expect(JSON.parse(saved).rendering.photoLook.catalogueBrightness).toEqual({ pink: 0, cyan: 200 });
+  await pink.press('End');
+  await page.locator('input[type=file]').setInputFiles({ name: 'composition.json',
+    mimeType: 'application/json', buffer: saved });
+  await expect(page.getByRole('status')).toHaveText('Composition restaurée.');
+  await expect(pink).toHaveValue('0');
+  await expect(cyan).toHaveValue('200');
+  await expect(points).toHaveValue('10');
+  expect((await png(page)).equals(adjusted)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 // Decode the regular export via the browser. The tiled export also has a raw
 // scanline check so no browser-sized canvas is required to verify print sizes.
 async function compareImages(page, direct, tiled) {
@@ -171,6 +216,8 @@ test('overlapping tiles reproduce the same adjusted frame and black margins', as
   const errors = await fixture(page);
   await page.getByRole('slider', { name: 'Luminosité des filaments' }).press('End');
   await page.getByRole('slider', { name: 'Taille des points' }).press('End');
+  await page.getByText('Luminosité par catalogue', { exact: true }).click();
+  await page.getByRole('slider', { name: 'cyan', exact: true }).press('End');
   const direct = await png(page);
   await page.evaluate(() => {
     const proto = WebGL2RenderingContext.prototype;
