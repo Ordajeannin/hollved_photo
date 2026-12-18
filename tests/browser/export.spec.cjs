@@ -88,6 +88,59 @@ test('save, navigate, restore: same PNG; bad files and GPU allocation failures r
   expect(errors).toEqual([]);
 });
 
+test('photo sliders preview and export on the same view, and survive saving and restoring', async ({page}) => {
+  const errors = await fixture(page);
+  const brightness = page.getByRole('slider', { name: 'Luminosité des filaments' });
+  const points = page.getByRole('slider', { name: 'Taille des points' });
+  const before = page.getByRole('button', { name: 'Avant', exact: true });
+  const after = page.getByRole('button', { name: 'Après', exact: true });
+  const frame = async () => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // The survey around centre, away from the overlaid controls.
+    return page.screenshot({ clip: { x: 340, y: 210, width: 250, height: 300 } });
+  };
+  const originalPNG = await png(page);
+  const original = await frame();
+  await brightness.press('End');
+  expect((await frame()).equals(original)).toBe(false);
+  const brightPNG = await png(page);
+  expect(brightPNG.equals(originalPNG)).toBe(false);
+  await points.press('End');
+  const editedFrame = await frame();
+  const editedPNG = await png(page);
+  expect(editedPNG.equals(brightPNG)).toBe(false);
+
+  await before.click();
+  await expect(before).toHaveAttribute('aria-pressed', 'true');
+  expect((await png(page)).equals(originalPNG)).toBe(true);
+  await expect.poll(async () => (await frame()).equals(original)).toBe(true);
+  await after.click();
+  expect((await png(page)).equals(editedPNG)).toBe(true);
+  await expect.poll(async () => (await frame()).equals(editedFrame)).toBe(true);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Sauvegarder la composition', exact: true }).click();
+  const state = JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
+  expect(state.rendering.photoLook).toEqual({ filamentBrightness: 200, pointSize: 175 });
+  async function restore() {
+    await page.locator('input[type=file]').setInputFiles({ name: 'composition.json',
+      mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)) });
+    await expect(page.getByRole('status')).toHaveText('Composition restaurée.');
+  }
+  await brightness.press('Home');
+  await restore();
+  await expect(brightness).toHaveValue('200');
+  await expect(points).toHaveValue('175');
+  expect((await png(page)).equals(editedPNG)).toBe(true);
+
+  delete state.rendering.photoLook; // compositions created before the controls
+  await restore();
+  await expect(brightness).toHaveValue('100');
+  await expect(points).toHaveValue('100');
+  expect((await png(page)).equals(originalPNG)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 // Decode the regular export via the browser. The tiled export also has a raw
 // scanline check so no browser-sized canvas is required to verify print sizes.
 async function compareImages(page, direct, tiled) {
@@ -114,8 +167,10 @@ async function compareImages(page, direct, tiled) {
   }, [direct.toString('base64'), tiled.toString('base64')]);
 }
 
-test('overlapping tiles reproduce the same coloured frame and black margins', async ({page}) => {
+test('overlapping tiles reproduce the same adjusted frame and black margins', async ({page}) => {
   const errors = await fixture(page);
+  await page.getByRole('slider', { name: 'Luminosité des filaments' }).press('End');
+  await page.getByRole('slider', { name: 'Taille des points' }).press('End');
   const direct = await png(page);
   await page.evaluate(() => {
     const proto = WebGL2RenderingContext.prototype;

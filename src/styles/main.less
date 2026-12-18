@@ -886,6 +886,16 @@ a.media {
     border: 1px solid #536078; border-radius: 10px; }
   p { margin: 0 0 12px; }
   .photo-note { color: #aab4c9; font-size: 12px; }
+  .photo-look { margin: 0 0 12px; padding: 8px 10px 0; min-width: 0;
+    border: 1px solid #536078; border-radius: 6px; }
+  .photo-look legend { padding: 0 4px; }
+  .photo-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin-bottom: 10px; }
+  .photo-slider-value { font-variant-numeric: tabular-nums; }
+  .photo-slider input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #8ee8dc; }
+  .photo-compare { display: flex; gap: 8px; margin-bottom: 8px; }
+  .photo-compare button { flex: 1; }
+  .photo-compare button[aria-pressed=true] { border-color: #8ee8dc; background: #193438; }
+
   .photo-dimensions { display: flex; gap: 12px; margin: 12px 0;
     label { flex: 1; min-width: 0; }
     input { box-sizing: border-box; display: block; width: 100%; padding: 7px;

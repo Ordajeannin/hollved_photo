@@ -12,7 +12,7 @@
  * markDirty() was called, and the loop stops when nothing is in motion.
  */
 import * as THREE from 'three';
-import { RETINA, MAX_PIXELS, PRINT_LIMITS, PRINT_90_60, fitsDirect, planExport } from './photography.mjs';
+import { RETINA, MAX_PIXELS, PRINT_LIMITS, PRINT_90_60, DEFAULT_PHOTO_LOOK, fitsDirect, planExport } from './photography.mjs';
 import { encodePrintPNG } from './printPNG.mjs';
 
 var CAMERA_FOV  = 70; // vertical field of view (degrees), human central vision is about 60
@@ -27,6 +27,8 @@ var POWER    = 0.4;
 
 export default function createEngine(container) {
   var pixelScale = { value: 1 };
+  var photoPointScale = { value: 1 };
+  var photoLook = DEFAULT_PHOTO_LOOK;
   var pointProjectionY = { value: 1 };
   var revision = 0;
   var exporting = false;
@@ -75,6 +77,12 @@ export default function createEngine(container) {
     getPower:     function() { return POWER; },
     markDirty:    markDirty,
     pixelScale:   pixelScale,
+    photoPointScale: photoPointScale,
+    setPhotoLook: function(look) {
+      if (look.filamentBrightness === photoLook.filamentBrightness && look.pointSize === photoLook.pointSize) return;
+      photoLook = look;
+      markDirty();
+    },
     pointProjectionY: pointProjectionY,
     getViewport: function() { return compositionViewport ? compositionViewport.slice() :
       [container.clientWidth, container.clientHeight]; },
@@ -151,6 +159,8 @@ export default function createEngine(container) {
 
   function drawFrame(checkTarget, renderCamera = camera, tileProjection) {
     pointProjectionY.value = camera.projectionMatrix.elements[5];
+    photoPointScale.value = pixelScale.value * (photoLook.pointSize / 100);
+    tmMesh.material.uniforms.filamentGain.value = photoLook.filamentBrightness / 100;
     var i;
     for (i = 0; i < beforeRenderCallbacks.length; ++i) beforeRenderCallbacks[i](camera);
     renderer.setRenderTarget(hdrTarget);
@@ -384,7 +394,8 @@ export default function createEngine(container) {
         uniforms: {
           tDiffuse: { value: hdrTarget.texture },
           exposure: { value: EXPOSURE },
-          power:    { value: POWER }
+          power:    { value: POWER },
+          filamentGain: { value: 1 }
         },
         vertexShader: [
           'varying vec2 vUv;',
@@ -397,12 +408,16 @@ export default function createEngine(container) {
             'uniform sampler2D tDiffuse;',
             'uniform float exposure;',
             'uniform float power;',
+            'uniform float filamentGain;',
             'varying vec2 vUv;',
             'void main() {',
             '  vec3 c = texture2D(tDiffuse, vUv).rgb * exposure;',
             '  float L = dot(c, vec3(0.2126, 0.7152, 0.0722));',
         // Generalized Reinhard luminance tone mapping
             '  float Lm = L / pow(1.0 + pow(L, power), 1.0/power);',
+        // Adjust low and mid tones, leaving black and the upper range anchored.
+        // Scale all three channels together so the curve keeps the source hue.
+            '  Lm *= mix(filamentGain, 1.0, smoothstep(0.0, 0.5, Lm));',
 
           //   '  float Lm = (L*(2.51*L+0.03)) / (L*(2.43*L+0.59)+0.14);',
           //   '  float bL = power * max(L, 0.0);',

@@ -232,7 +232,7 @@ export default function createStarField(engine, markDirty, labels) {
     starCutoffPc = Math.pow(10, (STAR_MAG_LIMIT - brightest) / 5 + 1);
 
     stars = new THREE.Points(geo, createStarMaterial(2 * STAR_RADIUS_PC * PC_TO_MPC, {
-      pixelScale: engine.pixelScale,
+      pixelScale: engine.photoPointScale,
       pointProjectionY: engine.pointProjectionY,
       magnitude:  true,
       fluxScale:  STAR_FLUX,

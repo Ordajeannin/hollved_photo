@@ -4,6 +4,17 @@ export const MAX_PIXELS = 32 * 1024 * 1024;
 export const PRINT_90_60 = Object.freeze({ width: 10630, height: 7087 });
 export const PRINT_LIMITS = Object.freeze({ maxWidth: 20000, maxHeight: 20000, maxPixels: 160_000_000 });
 
+export const DEFAULT_PHOTO_LOOK = Object.freeze({ filamentBrightness: 100, pointSize: 100 });
+export const PHOTO_LOOK_LIMITS = Object.freeze({
+  filamentBrightness: Object.freeze({ min: 50, max: 200 }),
+  pointSize: Object.freeze({ min: 50, max: 175 })
+});
+
+function isPhotoLook(look) {
+  return look && Object.entries(PHOTO_LOOK_LIMITS).every(([key, { min, max }]) =>
+    Number.isInteger(look[key]) && look[key] >= min && look[key] <= max);
+}
+
 export function fitsDirect(width, height, limits) {
   return width <= limits.maxWidth && height <= limits.maxHeight && width * height <= limits.maxPixels;
 }
@@ -50,6 +61,7 @@ export function validateComposition(input) {
       !array(s.viewport, 2) || !s.viewport.every(n => Number.isSafeInteger(n) && n > 0) ||
       s.sampling !== 'seeded-v1') fail();
   if (Math.abs(Math.hypot(...s.camera.quaternion) - 1) > 1e-6) fail();
+  if (s.rendering?.photoLook !== undefined && !isPhotoLook(s.rendering.photoLook)) fail();
   const c = s.config;
   if (!c || !['satellite', 'spaceship'].includes(c.mode) ||
       !vec(c.pos, ['ra', 'dec', 'r']) || c.pos.r < 0 ||

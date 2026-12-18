@@ -18,7 +18,7 @@ import appConfig from '../service/appConfig.js';
 import config from '../../config.js';
 import createEngine          from './engine.js';
 import sceneStore from '../store/scene.js';
-import { validateComposition } from './photography.mjs';
+import { DEFAULT_PHOTO_LOOK, validateComposition } from './photography.mjs';
 import createCatalogue       from './catalogue.js';
 import createBaseControl     from './controls/baseControl.js';
 import createSpaceshipControl from './controls/spaceshipControl.js';
@@ -38,6 +38,8 @@ export default sceneRenderer;
 
 function sceneRenderer(container) {
   var engine, catalogue, mobileControl, satelliteControl, spaceshipControl, baseControl;
+  var photoLook = DEFAULT_PHOTO_LOOK;
+  var showOriginal = false;
   var cameraAnim = null; // active camera animation, or null
   var cmbSphere = null;
   var cmbVisible = true;
@@ -118,6 +120,7 @@ function sceneRenderer(container) {
     destroy: destroy,
     exportPNG: function(options) { requireReady(); return engine.exportPNG(options); },
     exportLimits: function() { requireReady(); return engine.exportLimits(); },
+    setPhotoLook: setPhotoLook,
     saveComposition: saveComposition,
     restoreComposition: restoreComposition,
     fitWindow: function() { requireReady(); engine.setCompositionViewport(null); }
@@ -126,6 +129,12 @@ function sceneRenderer(container) {
   function requireReady() {
     if (!engine || sceneStore.isLoading()) throw new Error('Attendez le chargement du catalogue.');
     if (cameraAnim) throw new Error('Attendez la fin du déplacement de la caméra.');
+  }
+
+  function setPhotoLook(look, original = false) {
+    photoLook = look;
+    showOriginal = original;
+    if (engine) engine.setPhotoLook(original ? DEFAULT_PHOTO_LOOK : look);
   }
 
   function saveComposition() {
@@ -138,7 +147,7 @@ function sceneRenderer(container) {
       graph: sceneStore.getGraphName(), dataUrl: config.dataUrl,
       savedAt: new Date().toISOString(),
       viewport: engine.getViewport(),
-      rendering: { exposure: engine.getExposure(), power: engine.getPower() },
+      rendering: { exposure: engine.getExposure(), power: engine.getPower(), photoLook: photoLook },
       catalogue: tracerRanges.map(function(t) { return { id: t.id, color: t.color, count: t.count }; }),
       config: configSnapshot,
       camera: { position: engine.camera().position.toArray(),
@@ -166,7 +175,9 @@ function sceneRenderer(container) {
     cam.quaternion.fromArray(state.camera.quaternion);
     cam.fov = state.camera.fov;
     cam.updateProjectionMatrix();
+    setPhotoLook(state.rendering.photoLook ?? DEFAULT_PHOTO_LOOK);
     engine.markDirty();
+    return photoLook;
   }
 
   function beforeRender() {
@@ -494,8 +505,9 @@ function sceneRenderer(container) {
 
     if (!engine) {
       engine = createEngine(container);
+      engine.setPhotoLook(showOriginal ? DEFAULT_PHOTO_LOOK : photoLook);
       labelScene = engine.postScene();
-      catalogue = createCatalogue(engine.scene(), engine.pixelScale, engine.pointProjectionY);
+      catalogue = createCatalogue(engine.scene(), engine.photoPointScale, engine.pointProjectionY);
       catalogue.setViewportHeight(container.clientHeight);
       engine.onResize(catalogue.setViewportHeight);
 

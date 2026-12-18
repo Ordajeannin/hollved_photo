@@ -19,6 +19,8 @@ Projet initialisé le 18 décembre 2026 pour obtenir des fonds d’écran et pr�
 5. Choisir Retina (3456 × 2234), le tirage 90 × 60 cm à 300 ppp (10630 × 7087) ou des dimensions personnalisées, puis exporter le PNG. Les grands formats utilisent automatiquement les tuiles.
 6. **Sauvegarder la composition** télécharge un JSON. Pour le restaurer, ouvrir le même catalogue et sélectionner ce fichier.
 
+Dans **Rendu**, les curseurs changent l’aperçu en direct. **Luminosité des filaments** agit sur les tons faibles et moyens de la scène HDR. **Taille des points** agit sur les catalogues, les étoiles et les galaxies représentées par des points. **Avant** et **Après** comparent le rendu d’origine et celui avec les réglages, sur la même vue. Le PNG reprend la version affichée. La sauvegarde conserve les réglages et la restauration affiche **Après**. Une composition plus ancienne s’ouvre avec les deux curseurs à 100 %.
+
 L’interface n’apparaît jamais dans le PNG. Les éléments astronomiques activés, dont le radar et les noms, font partie de la scène et sont conservés. Désactiver Radar pour une photographie sans repères.
 
 Le format d’origine est conservé intégralement. Un format de sortie différent ajoute des marges noires centrées. Une composition restaurée garde aussi son cadrage lorsque la fenêtre change de dimensions. **Adapter au format de la fenêtre** permet de composer de nouveau dans le format courant.

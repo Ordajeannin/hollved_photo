@@ -217,7 +217,7 @@ export default function createDetailedGalaxies(engine, markDirty, labels,
     var uSize = PART_SIZE / RES_FACTOR / 1000;
     var mat = new THREE.ShaderMaterial({
       uniforms: slice.withSlice({
-        uPixelScale:     engine.pixelScale,
+        uPixelScale:     engine.photoPointScale,
         uPointProjectionY: engine.pointProjectionY,
         uSize:           { value: uSize },
         uViewportHeight: { value: viewportHeight },
